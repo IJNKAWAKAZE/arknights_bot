@@ -14,10 +14,11 @@ import (
 )
 
 // SignHandle 森空岛签到
-func SignHandle(update tgbotapi.Update) error {
-	param := update.Message.CommandArguments()
-	chatId := update.Message.Chat.ID
-	userId := update.Message.From.ID
+func SignHandle(c *tgbotapi.Context) error {
+	update := c.Update
+	param := c.Arg(0)
+	chatId := c.ChatID()
+	userId := c.UserID()
 	messageId := update.Message.MessageID
 
 	var userAccount account.UserAccount
@@ -71,9 +72,7 @@ func SignHandle(update tgbotapi.Update) error {
 			// 设置通知模式为仅成功通知
 			setNotifyMode(update, 2)
 		default:
-			sendMessage := tgbotapi.NewMessage(chatId, "未知的签到指令参数，请使用 /help 查看使用说明。")
-			sendMessage.ReplyToMessageID = messageId
-			msg, err := config.Arknights.Send(sendMessage)
+			msg, err := c.Reply("未知的签到指令参数，请使用 /help 查看使用说明。")
 			if err != nil {
 				return err
 			}
@@ -83,19 +82,12 @@ func SignHandle(update tgbotapi.Update) error {
 	}
 
 	if res.RowsAffected > 1 {
-		// 绑定多个角色进行选择
-		var buttons [][]tgbotapi.InlineKeyboardButton
+		// 绑定多个角色进行选择，按钮只允许发起签到的用户点击
+		kb := tgbotapi.NewKeyboard()
 		for _, player := range players {
-			buttons = append(buttons, tgbotapi.NewInlineKeyboardRow(
-				tgbotapi.NewInlineKeyboardButtonData(fmt.Sprintf("%s(%s)", player.PlayerName, player.ServerName), fmt.Sprintf("%s,%d,%s", "sign", userId, player.Uid)),
-			))
+			kb.Row(tgbotapi.Btn(fmt.Sprintf("%s(%s)", player.PlayerName, player.ServerName), "sign", player.Uid).For(userId))
 		}
-		inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
-			buttons...,
-		)
-		sendMessage := tgbotapi.NewMessage(chatId, "请选择要签到的角色")
-		sendMessage.ReplyMarkup = inlineKeyboardMarkup
-		msg, err := config.Arknights.Send(sendMessage)
+		msg, err := c.Send("请选择要签到的角色", tgbotapi.WithKeyboard(kb))
 		if err != nil {
 			return err
 		}

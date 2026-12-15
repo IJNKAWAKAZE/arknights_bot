@@ -39,8 +39,6 @@ func ReportHandle(update tgbotapi.Update) error {
 			},
 		}
 
-		var buttons [][]tgbotapi.InlineKeyboardButton
-
 		var text bytes.Buffer
 		text.WriteString(fmt.Sprintf("被举报人：[%s](tg://user?id=%d)\n", tgbotapi.EscapeText(tgbotapi.ModeMarkdownV2, name), target))
 		if replyToMessage.Chat.UserName != "" {
@@ -60,19 +58,13 @@ func ReportHandle(update tgbotapi.Update) error {
 			text.WriteString(fmt.Sprintf("[\u200b](tg://user?id=%d) ", admin))
 		}
 
-		buttons = append(buttons, tgbotapi.NewInlineKeyboardRow(
-			tgbotapi.NewInlineKeyboardButtonData("🚫封禁", fmt.Sprintf("report,%s,%d,%d", "BAN", target, replyMessageId)),
-			tgbotapi.NewInlineKeyboardButtonData("❌关闭", fmt.Sprintf("report,%s,%d,%d", "CLOSE", target, replyMessageId)),
-		))
-
-		inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
-			buttons...,
+		kb := tgbotapi.NewKeyboard().Row(
+			tgbotapi.Btn("🚫封禁", "report", "BAN", target, replyMessageId),
+			tgbotapi.Btn("❌关闭", "report", "CLOSE", target, replyMessageId),
 		)
-
-		sendMessage := tgbotapi.NewMessage(chatId, text.String())
-		sendMessage.ReplyMarkup = inlineKeyboardMarkup
-		sendMessage.ParseMode = tgbotapi.ModeMarkdownV2
-		config.Arknights.Send(sendMessage)
+		if _, err := config.Arknights.SendTo(chatId, text.String(), tgbotapi.WithKeyboard(kb), tgbotapi.WithMarkdownV2()); err != nil {
+			return err
+		}
 	}
 
 	return nil

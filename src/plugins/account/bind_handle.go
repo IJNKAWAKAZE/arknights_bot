@@ -4,29 +4,18 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/skland"
 	"encoding/json"
-	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
 
 // BindHandle 绑定角色
 func BindHandle(update tgbotapi.Update) error {
 	chatId := update.Message.Chat.ID
-	var buttons [][]tgbotapi.InlineKeyboardButton
-	buttons = append(buttons, tgbotapi.NewInlineKeyboardRow(
-		tgbotapi.NewInlineKeyboardButtonData("国服", fmt.Sprintf("%s,%s,%s", "chooseServer", "国服", "setToken")),
-		tgbotapi.NewInlineKeyboardButtonData("国际服", fmt.Sprintf("%s,%s,%s", "chooseServer", "国际服", "setToken")),
-	))
-	// 扫码绑定：少一步复制 token（仅国服，国际服仍走 Token）
-	buttons = append(buttons, tgbotapi.NewInlineKeyboardRow(
-		tgbotapi.NewInlineKeyboardButtonData("📷 国服扫码登录", "qrLogin"),
-	))
-	inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
-		buttons...,
-	)
-	sendMessage := tgbotapi.NewMessage(chatId, "请选择要绑定的服务器")
-	sendMessage.ReplyMarkup = inlineKeyboardMarkup
-	config.Arknights.Send(sendMessage)
-	return nil
+	kb := tgbotapi.NewKeyboard().
+		Row(tgbotapi.Btn("国服", "chooseServer", "国服", "setToken"), tgbotapi.Btn("国际服", "chooseServer", "国际服", "setToken")).
+		// 扫码绑定：少一步复制 token（仅国服，国际服仍走 Token）
+		Row(tgbotapi.Btn("📷 国服扫码登录", "qrLogin"))
+	_, err := config.Arknights.SendTo(chatId, "请选择要绑定的服务器", tgbotapi.WithKeyboard(kb))
+	return err
 }
 
 // SetToken 设置token

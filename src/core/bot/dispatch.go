@@ -199,20 +199,47 @@ func (d *dispatcher) wrap(handler func(tgbotapi.Update) error) func(tgbotapi.Upd
 			}
 		})
 		if errors.Is(err, errQueueFull) {
-			// 繁忙提示也使用有容量上限的队列，避免阻塞 Telegram 消息接收循环。
-			_ = notices.enqueue(chatIDOf(update), func() {
-				if update.CallbackQuery != nil {
-					update.CallbackQuery.Answer(false, "请求较多，请稍后重试。")
-				} else if update.Message != nil && update.Message.IsCommand() {
-					_, sendErr := config.Arknights.ReplyText(update.Message.Chat.ID, update.Message.MessageID, "请求较多，请稍后重试。")
-					if sendErr != nil {
-						log.Println("发送繁忙提示失败:", sendErr)
-					}
-				}
-			})
+			notifyBusy(update)
 		}
 		// 被拒绝的更新不再往上抛错误：繁忙提示已经发过，关停时进程也即将退出，
 		// 抛错只会让消息循环为每个丢弃的更新记一条 Plugin Error。
 		return nil
 	}
+}
+
+// middleware 是 wrap 的中间件版本，用于 func(*tgbotapi.Context) error 风格的处理器：
+//
+//	b.Group(Async).Command("sign", sign.SignHandle)
+func (d *dispatcher) middleware(next tgbotapi.HandlerFunc) tgbotapi.HandlerFunc {
+	return func(c *tgbotapi.Context) error {
+		err := d.enqueue(chatIDOf(c.Update), func() {
+			if err := next(c); err != nil {
+				log.Println("Plugin Error", err)
+			}
+		})
+		if errors.Is(err, errQueueFull) {
+			notifyBusy(c.Update)
+		}
+		return nil
+	}
+}
+
+// Async 和 AsyncControl 分别把处理器放进普通指令队列和验证类队列，与 async/asyncControl 相同。
+var (
+	Async        tgbotapi.Middleware = commands.middleware
+	AsyncControl tgbotapi.Middleware = moderation.middleware
+)
+
+// notifyBusy 在队列已满时提示用户。繁忙提示也使用有容量上限的队列，避免阻塞 Telegram 消息接收循环。
+func notifyBusy(update tgbotapi.Update) {
+	_ = notices.enqueue(chatIDOf(update), func() {
+		if update.CallbackQuery != nil {
+			update.CallbackQuery.Answer(false, "请求较多，请稍后重试。")
+		} else if update.Message != nil && update.Message.IsCommand() {
+			_, sendErr := config.Arknights.ReplyText(update.Message.Chat.ID, update.Message.MessageID, "请求较多，请稍后重试。")
+			if sendErr != nil {
+				log.Println("发送繁忙提示失败:", sendErr)
+			}
+		}
+	})
 }

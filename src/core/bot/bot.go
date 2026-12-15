@@ -33,7 +33,7 @@ func Serve() {
 	b.NewCallBackProcessor("bind", async(account.ChoosePlayer))
 	b.NewCallBackProcessor("qrLogin", async(account.QRLoginHandle))
 	b.NewCallBackProcessor("unbind", async(account.UnbindPlayer))
-	b.NewCallBackProcessor("sign", async(sign.SignPlayer))
+	b.Group(Async).Callback("sign", sign.SignPlayer)
 	b.NewCallBackProcessor("player", async(player.PlayerData))
 	b.NewCallBackProcessor("report", async(system.Report))
 
@@ -60,7 +60,7 @@ func Serve() {
 	b.NewCommandProcessor("help", async(system.HelpHandle))
 	b.NewCommandProcessor("ping", async(system.PingHandle))
 	b.NewCommandProcessor("tag", async(system.TagHandle))
-	b.NewCommandProcessor("sign", async(sign.SignHandle))
+	b.Group(Async).Command("sign", sign.SignHandle)
 	b.NewCommandProcessor("ap", async(apremind.ApHandle))
 	b.NewCommandProcessor("state", async(player.PlayerHandle))
 	b.NewCommandProcessor("box", async(player.PlayerHandle))

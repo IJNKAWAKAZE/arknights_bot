@@ -17,17 +17,10 @@ func UnbindHandle(update tgbotapi.Update) error {
 		config.Arknights.SendText(chatId, "您还未绑定任何角色！")
 		return nil
 	}
-	var buttons [][]tgbotapi.InlineKeyboardButton
+	kb := tgbotapi.NewKeyboard()
 	for _, player := range players {
-		buttons = append(buttons, tgbotapi.NewInlineKeyboardRow(
-			tgbotapi.NewInlineKeyboardButtonData(fmt.Sprintf("%s(%s)", player.PlayerName, player.ServerName), fmt.Sprintf("%s,%s", "unbind", player.Uid)),
-		))
+		kb.Row(tgbotapi.Btn(fmt.Sprintf("%s(%s)", player.PlayerName, player.ServerName), "unbind", player.Uid))
 	}
-	inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
-		buttons...,
-	)
-	sendMessage := tgbotapi.NewMessage(chatId, "请选择要解绑的角色")
-	sendMessage.ReplyMarkup = inlineKeyboardMarkup
-	config.Arknights.Send(sendMessage)
-	return nil
+	_, err := config.Arknights.SendTo(chatId, "请选择要解绑的角色", tgbotapi.WithKeyboard(kb))
+	return err
 }

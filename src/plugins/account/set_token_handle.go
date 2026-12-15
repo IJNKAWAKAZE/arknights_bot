@@ -5,7 +5,6 @@ import (
 	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/repo"
 	"encoding/json"
-	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
 
@@ -25,22 +24,12 @@ func SetTokenHandle(update tgbotapi.Update) error {
 		config.Arknights.SendText(chatId, "未查询到绑定账号，请先进行绑定。")
 		return nil
 	}
-	var buttons [][]tgbotapi.InlineKeyboardButton
-	buttons = append(buttons, tgbotapi.NewInlineKeyboardRow(
-		tgbotapi.NewInlineKeyboardButtonData("国服", fmt.Sprintf("%s,%s,%s", "chooseServer", "国服", "resetToken")),
-		tgbotapi.NewInlineKeyboardButtonData("国际服", fmt.Sprintf("%s,%s, %s", "chooseServer", "国际服", "resetToken")),
-	))
-	// 扫码重置：不用再复制 token（仅国服）
-	buttons = append(buttons, tgbotapi.NewInlineKeyboardRow(
-		tgbotapi.NewInlineKeyboardButtonData("📷 国服扫码重置", "qrLogin,reset"),
-	))
-	inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
-		buttons...,
-	)
-	sendMessage := tgbotapi.NewMessage(chatId, "请选择要绑定的服务器")
-	sendMessage.ReplyMarkup = inlineKeyboardMarkup
-	config.Arknights.Send(sendMessage)
-	return nil
+	kb := tgbotapi.NewKeyboard().
+		Row(tgbotapi.Btn("国服", "chooseServer", "国服", "resetToken"), tgbotapi.Btn("国际服", "chooseServer", "国际服", "resetToken")).
+		// 扫码重置：不用再复制 token（仅国服）
+		Row(tgbotapi.Btn("📷 国服扫码重置", "qrLogin", "reset"))
+	_, err := config.Arknights.SendTo(chatId, "请选择要绑定的服务器", tgbotapi.WithKeyboard(kb))
+	return err
 }
 
 // ResetToken 重设token

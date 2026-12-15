@@ -2,6 +2,7 @@ package account
 
 import (
 	"arknights_bot/config"
+	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/repo"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	gonanoid "github.com/matoous/go-nanoid/v2"
@@ -14,7 +15,29 @@ var (
 	accountMapMu  sync.Mutex
 	sklandIdMap   = make(map[int64]string)
 	serverNameMap = make(map[int64]string)
+	// bindCandidates 保存每个聊天当前可选的绑定角色（uid → 角色），
+	// 回调数据里只放 uid，避免中文昵称让 callback_data 超过 Telegram 的 64 字节限制。
+	bindCandidates = make(map[int64]map[string]skland.Player)
 )
+
+func setBindCandidates(chatId int64, players []*skland.Player) {
+	m := make(map[string]skland.Player, len(players))
+	for _, p := range players {
+		if p != nil {
+			m[p.Uid] = *p
+		}
+	}
+	accountMapMu.Lock()
+	bindCandidates[chatId] = m
+	accountMapMu.Unlock()
+}
+
+func getBindCandidate(chatId int64, uid string) (skland.Player, bool) {
+	accountMapMu.Lock()
+	defer accountMapMu.Unlock()
+	p, ok := bindCandidates[chatId][uid]
+	return p, ok
+}
 
 func setServerName(chatId int64, name string) {
 	accountMapMu.Lock()
@@ -39,6 +62,7 @@ func getSklandId(chatId int64) string {
 func delSklandId(chatId int64) {
 	accountMapMu.Lock()
 	delete(sklandIdMap, chatId)
+	delete(bindCandidates, chatId)
 	accountMapMu.Unlock()
 }
 
@@ -71,16 +95,14 @@ func ChooseServer(callBack tgbotapi.Update) error {
 			"请直接发送 token，或使用 `/cancel` 取消",
 	)
 	sendMessage.ParseMode = tgbotapi.ModeMarkdownV2
-	sendMessage.ReplyMarkup = tgbotapi.NewInlineKeyboardMarkup(
-		tgbotapi.NewInlineKeyboardRow(
-			tgbotapi.NewInlineKeyboardButtonURL("🌏 森空岛登录", "https://www.skland.com"),
-			tgbotapi.NewInlineKeyboardButtonURL("🔑 获取国服 Token", "https://web-api.skland.com/account/info/hg"),
-		),
-		tgbotapi.NewInlineKeyboardRow(
-			tgbotapi.NewInlineKeyboardButtonURL("🌍 森空港登录", "https://www.skport.com"),
-			tgbotapi.NewInlineKeyboardButtonURL("🔑 获取国际服 Token", "https://web-api.skport.com/cookie_store/account_token"),
-		),
-	)
+	kb, err := tgbotapi.NewKeyboard().
+		Row(tgbotapi.URLBtn("🌏 森空岛登录", "https://www.skland.com"), tgbotapi.URLBtn("🔑 获取国服 Token", "https://web-api.skland.com/account/info/hg")).
+		Row(tgbotapi.URLBtn("🌍 森空港登录", "https://www.skport.com"), tgbotapi.URLBtn("🔑 获取国际服 Token", "https://web-api.skport.com/cookie_store/account_token")).
+		Build()
+	if err != nil {
+		return err
+	}
+	sendMessage.ReplyMarkup = kb
 	config.Arknights.SetWaitMessage(userId, operType)
 	config.Arknights.Send(sendMessage)
 	callbackQuery.Message.Delete()
@@ -94,7 +116,7 @@ func ChoosePlayer(callBack tgbotapi.Update) error {
 	data := callBack.CallbackData()
 	d := strings.Split(data, ",")
 
-	if len(d) < 4 {
+	if len(d) < 2 {
 		return nil
 	}
 
@@ -102,8 +124,16 @@ func ChoosePlayer(callBack tgbotapi.Update) error {
 	chatId := callbackQuery.Message.Chat.ID
 
 	uid := d[1]
-	serverName := d[2]
-	playerName := d[3]
+	var serverName, playerName string
+	if len(d) >= 4 {
+		// 旧格式（升级前发出的按钮）：bind,<uid>,<渠道>,<昵称>
+		serverName, playerName = d[2], d[3]
+	} else if candidate, ok := getBindCandidate(chatId, uid); ok {
+		serverName, playerName = candidate.ChannelName, candidate.NickName
+	} else {
+		config.Arknights.SendText(chatId, "角色选择已过期，请重新使用 /bind 绑定。")
+		return nil
+	}
 	sklandId := getSklandId(chatId)
 
 	var userAccount UserAccount

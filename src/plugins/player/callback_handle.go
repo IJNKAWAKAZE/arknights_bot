@@ -13,7 +13,8 @@ func PlayerData(callBack tgbotapi.Update) error {
 	data := callBack.CallbackData()
 	d := strings.Split(data, ",")
 	if len(d) != 3 {
-		log.Printf("invalid callback ")
+		log.Printf("invalid callback %q", data)
+		return nil
 	}
 	playerId := d[2]
 	callback, ok := commandoperation.GetCallback(d[1])

@@ -51,18 +51,13 @@ func finishBind(chatId, userId int64, userName, token string, account skland.Acc
 	}
 
 	setSklandId(chatId, account.UserId)
-	var buttons [][]tgbotapi.InlineKeyboardButton
+	setBindCandidates(chatId, players)
+	kb := tgbotapi.NewKeyboard()
 	for _, player := range players {
-		buttons = append(buttons, tgbotapi.NewInlineKeyboardRow(
-			tgbotapi.NewInlineKeyboardButtonData(fmt.Sprintf("%s(%s)", player.NickName, player.ChannelName), fmt.Sprintf("%s,%s,%s,%s", "bind", player.Uid, player.ChannelName, player.NickName)),
-		))
+		kb.Row(tgbotapi.Btn(fmt.Sprintf("%s(%s)", player.NickName, player.ChannelName), "bind", player.Uid))
 	}
-	sendMessage := tgbotapi.NewMessage(chatId, "请选择要绑定的角色")
-	sendMessage.ReplyMarkup = tgbotapi.NewInlineKeyboardMarkup(
-		buttons...,
-	)
-	config.Arknights.Send(sendMessage)
-	return nil
+	_, err = config.Arknights.SendTo(chatId, "请选择要绑定的角色", tgbotapi.WithKeyboard(kb))
+	return err
 }
 
 // finishReset 重设 token 后的收尾：只刷新凭据，不重选角色

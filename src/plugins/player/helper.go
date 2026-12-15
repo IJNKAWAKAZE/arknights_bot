@@ -44,18 +44,11 @@ func playerSelector(update tgbotapi.Update, userAccount account.UserAccount, pla
 	for ; !commandoperation.AddCallback(functionHash, callBackFunction); functionHash = hashutil.RandStringBytesMaskImprSrcUnsafe(hashSize) {
 	}
 
-	var buttons [][]tgbotapi.InlineKeyboardButton
+	kb := tgbotapi.NewKeyboard()
 	for _, player := range players {
-		buttons = append(buttons, tgbotapi.NewInlineKeyboardRow(
-			tgbotapi.NewInlineKeyboardButtonData(fmt.Sprintf("%s(%s)", player.PlayerName, player.ServerName), fmt.Sprintf("%s,%s,%s", "player", functionHash, player.Uid)),
-		))
+		kb.Row(tgbotapi.Btn(fmt.Sprintf("%s(%s)", player.PlayerName, player.ServerName), "player", functionHash, player.Uid))
 	}
-	inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
-		buttons...,
-	)
-	sendMessage := tgbotapi.NewMessage(chatId, operation.HintWordForPlayerSelection())
-	sendMessage.ReplyMarkup = inlineKeyboardMarkup
-	msg, err := config.Arknights.Send(sendMessage)
+	msg, err := config.Arknights.SendTo(chatId, operation.HintWordForPlayerSelection(), tgbotapi.WithKeyboard(kb))
 	if err != nil {
 		log.Println("can not send massage ", err)
 		return nil
