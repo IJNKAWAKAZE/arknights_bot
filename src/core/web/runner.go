@@ -15,23 +15,15 @@ var httpServer *http.Server
 var serverMu sync.Mutex
 var stopping bool
 
+// Start 启动本地 Web 服务，只给截图用的浏览器提供页面和素材
 func Start() {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.Default()
-	// 模板在启动时一次加载；不能在请求里重新加载，否则并发请求会互相替换模板
-	r.SetHTMLTemplate(render.Templates())
 	// 本地素材缓存：开启后页面里的图床地址会改写成同源的 /local-assets 地址
 	localassets.Register(r)
 	r.Static("/assets", "./assets")
 	r.Static("/template/js", "./template/js")
 	render.Register(r)
-	Help(r)
-	Headhunt(r)
-	Operator(r)
-	Enemy(r)
-	Recruit(r)
-	Calendar(r)
-	Lottery(r)
 	host := viper.GetString("http.host")
 	if host == "" {
 		host = "127.0.0.1"

@@ -4,6 +4,7 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/messagecleaner"
+	"arknights_bot/plugins/notice"
 	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/repo"
 	"fmt"
@@ -42,11 +43,7 @@ func SignHandle(c *tgbotapi.Context) error {
 			// 设置通知模式为仅成功通知
 			setNotifyMode(update, 2)
 		default:
-			msg, err := c.Reply("未知的签到指令参数，请使用 /help 查看使用说明。")
-			if err != nil {
-				return err
-			}
-			messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
+			return notice.Send(c, notice.Notice{Text: "未知的签到指令参数，请使用 /help 查看使用说明。", AutoClean: true})
 		}
 		return nil
 	}
@@ -57,17 +54,11 @@ func SignHandle(c *tgbotapi.Context) error {
 		for _, player := range players {
 			kb.Row(tgbotapi.Btn(fmt.Sprintf("%s(%s)", player.PlayerName, player.ServerName), "sign", player.Uid).For(userId))
 		}
-		msg, err := c.Send("请选择要签到的角色", tgbotapi.WithKeyboard(kb))
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-	} else {
-		// 绑定单个角色执行签到
-		repo.GetAccountByUid(userId, players[0].Uid).Scan(&userAccount)
-		return Sign(players[0], userAccount, chatId)
+		return notice.Send(c, notice.Notice{Text: "请选择要签到的角色", Keyboard: kb, NoReply: true, AutoClean: true})
 	}
-	return nil
+	// 绑定单个角色执行签到
+	repo.GetAccountByUid(userId, players[0].Uid).Scan(&userAccount)
+	return Sign(players[0], userAccount, chatId)
 }
 
 func Sign(player account.UserPlayer, account account.UserAccount, chatId int64) error {

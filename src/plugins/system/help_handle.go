@@ -2,9 +2,8 @@ package system
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/utils/media"
+	"arknights_bot/utils/render"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
 	"log"
 	"sync"
 )
@@ -15,6 +14,9 @@ var (
 	fileIdMu sync.Mutex
 )
 
+// renderFailed 出图失败时的提示，具体原因只写日志
+const renderFailed = "图片生成失败，请稍后重试。"
+
 // HelpHandle 帮助
 func HelpHandle(update tgbotapi.Update) error {
 	chatId := update.Message.Chat.ID
@@ -24,11 +26,11 @@ func HelpHandle(update tgbotapi.Update) error {
 
 	fileIdMu.Lock()
 	if fileId == "" {
-		port := viper.GetString("http.port")
-		pic, err := media.Screenshot("http://localhost:"+port+"/help", 0, 1.5)
+		pic, err := render.Image("Help.tmpl", helpPage(), render.Options{Scale: 1.5})
 		if err != nil {
 			fileIdMu.Unlock()
-			config.Arknights.ReplyText(chatId, messageId, err.Error())
+			log.Println("生成帮助图片失败:", err)
+			config.Arknights.ReplyText(chatId, messageId, renderFailed)
 			return nil
 		}
 		sendPhoto := tgbotapi.NewPhoto(chatId, tgbotapi.FileBytes{Bytes: pic})

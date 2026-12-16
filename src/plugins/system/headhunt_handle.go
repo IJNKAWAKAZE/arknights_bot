@@ -4,10 +4,10 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/utils/cache"
-	"arknights_bot/utils/media"
+	"arknights_bot/utils/render"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
+	"log"
 )
 
 // HeadhuntHandle 寻访模拟
@@ -71,13 +71,13 @@ func HeadhuntHandle(update tgbotapi.Update) error {
 	}
 
 	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
-	port := viper.GetString("http.port")
-	pic, err := media.Screenshot(fmt.Sprintf("http://localhost:%s/headhunt?userId=%d", port, userId), 0, 1)
+	pic, err := render.Image("Headhunt.tmpl", headhunt(userId), render.Options{Scale: 1})
 	if err != nil {
+		log.Println("生成寻访图片失败:", err)
 		if inGroup {
 			cache.RedisDecr(key)
 		}
-		msg, err := config.Arknights.ReplyText(chatId, messageId, err.Error())
+		msg, err := config.Arknights.ReplyText(chatId, messageId, renderFailed)
 		if err != nil {
 			return err
 		}

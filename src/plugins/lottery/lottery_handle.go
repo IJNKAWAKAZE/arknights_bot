@@ -3,13 +3,12 @@ package lottery
 import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/messagecleaner"
-	"arknights_bot/utils/media"
 	"arknights_bot/utils/model"
+	"arknights_bot/utils/render"
 	"arknights_bot/utils/repo"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	gonanoid "github.com/matoous/go-nanoid/v2"
-	"github.com/spf13/viper"
 	"log"
 	"math/rand"
 	"strconv"
@@ -282,10 +281,13 @@ func LotteryDetailHandle(update tgbotapi.Update) error {
 
 	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
 
-	port := viper.GetString("http.port")
-	url := fmt.Sprintf("http://localhost:%s/lotteryDetail?lotteryId=%s", port, lottery.Id)
-	pic, err := media.Screenshot(url, 0, 1.5)
+	var details []model.GroupLotteryDetail
+	if err := repo.CheckDB(repo.GetLotteryDetails(lottery.Id).Scan(&details), chatId); err != nil {
+		return err
+	}
+	pic, err := render.Image("Lottery.tmpl", details, render.Options{Scale: 1.5})
 	if err != nil {
+		log.Println("生成抽奖详情图片失败:", err)
 		msg, err := config.Arknights.ReplyText(chatId, messageId, "生成详情图片失败，请稍后再试！")
 		if err != nil {
 			return err

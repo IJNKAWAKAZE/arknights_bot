@@ -40,11 +40,6 @@ func Load(pattern string) error {
 	return nil
 }
 
-// Templates 返回已加载的模板，供 Web 服务使用
-func Templates() *template.Template {
-	return templates
-}
-
 // Register 注册待截图页面的访问路由
 func Register(r *gin.Engine) {
 	r.GET(pagePath, func(c *gin.Context) {

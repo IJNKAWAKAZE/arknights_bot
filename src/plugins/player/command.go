@@ -1,9 +1,8 @@
 package player
 
 import (
-	"arknights_bot/config"
 	"arknights_bot/plugins/account"
-	"arknights_bot/plugins/messagecleaner"
+	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/repo"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
@@ -36,8 +35,7 @@ func (cmd command) handle(c *tgbotapi.Context) error {
 	}
 	if cmd.check != nil {
 		if tip := cmd.check(c.Message.CommandArguments()); tip != "" {
-			_, err := c.Reply(tip)
-			return err
+			return notice.Tip(c, tip)
 		}
 	}
 	if len(players) > 1 {
@@ -57,12 +55,7 @@ func (cmd command) choosePlayer(c *tgbotapi.Context, players []account.UserPlaye
 	if prompt == "" {
 		prompt = "请选择要查询的角色"
 	}
-	msg, err := c.Send(prompt, tgbotapi.WithKeyboard(kb))
-	if err != nil {
-		return err
-	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-	return nil
+	return notice.Send(c, notice.Notice{Text: prompt, Keyboard: kb, NoReply: true, AutoClean: true})
 }
 
 // SelectPlayer 处理选择角色的按钮
@@ -83,7 +76,7 @@ func (cmd command) runFor(c *tgbotapi.Context, uid string) (err error) {
 		// 接口数据异常时至少给用户一个提示，而不是没有任何反应
 		if r := recover(); r != nil {
 			log.Printf("处理玩家命令异常: %v\n%s", r, debug.Stack())
-			_, err = c.Reply("处理失败，请稍后重试。")
+			err = notice.Tip(c, "处理失败，请稍后重试。")
 		}
 	}()
 	q := &query{Context: c, Args: c.Message.CommandArguments(), UID: uid}
@@ -92,12 +85,10 @@ func (cmd command) runFor(c *tgbotapi.Context, uid string) (err error) {
 		return err
 	}
 	if res.RowsAffected == 0 {
-		_, err := c.Reply("未找到该角色，可能已经解绑。")
-		return err
+		return notice.Tip(c, "未找到该角色，可能已经解绑。")
 	}
 	if cmd.cnOnly && q.Account.ServerName == "国际服" {
-		_, err := c.Reply("国际服暂不可用")
-		return err
+		return notice.Tip(c, "国际服暂不可用")
 	}
 	return cmd.run(q)
 }

@@ -1,6 +1,7 @@
 package player
 
 import (
+	"arknights_bot/plugins/notice"
 	"errors"
 	"log"
 	"net/url"
@@ -12,15 +13,13 @@ import (
 // 用纯文本发送：错误信息里常有 [ ] . 等字符，按 Markdown 发送会被 Telegram 拒收。
 func (q *query) replyLoadError(err error) error {
 	log.Println("获取玩家数据失败:", err)
-	_, sendErr := q.Reply(loadErrorText(err))
-	return sendErr
+	return notice.Tip(q.Context, loadErrorText(err))
 }
 
 // replyRenderError 提示出图失败，具体原因只写日志
 func (q *query) replyRenderError(err error) error {
 	log.Println("生成图片失败:", err)
-	_, sendErr := q.Reply("图片生成失败，请稍后重试。")
-	return sendErr
+	return notice.Tip(q.Context, "图片生成失败，请稍后重试。")
 }
 
 // loadErrorText 网络错误的原文带有完整请求地址（含 uid 等参数），不能发到群里

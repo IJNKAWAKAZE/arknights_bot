@@ -1,4 +1,4 @@
-package web
+package system
 
 import (
 	"arknights_bot/config"
@@ -8,42 +8,38 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
 )
 
-func Headhunt(r *gin.Engine) {
-	r.GET("/headhunt", func(c *gin.Context) {
-		r6prob := 2.0
-		r5prob := 8.0
-		r4prob := 50.0
-		r3prob := 40.0
-		times := 0
-		userId, _ := strconv.ParseInt(c.Query("userId"), 10, 64)
-		key := fmt.Sprintf("headhunt:%d", userId)
-		// 先原子占位 10 次，再以自增前的值作为保底计数，避免并发下发时读-改-写丢失计数。
-		if total := cache.RedisIncrBy(key, 10); total >= 10 {
-			times = int(total - 10)
-		}
-		var operators []model.Operator
-		for i := 0; i < 10; i++ {
-			var operator model.Operator
-			name := genOpeName(&r6prob, &r5prob, &r4prob, &r3prob, &times)
-			char := search.GetOperatorByName(name)
-			operator.Profession = char.Profession
-			operator.Rarity = char.Rarity
-			operator.ThumbURL = char.ThumbURL
-			operator.Name = char.Name
-			operators = append(operators, operator)
-			times++
-		}
-		c.HTML(http.StatusOK, "Headhunt.tmpl", operators)
-	})
+// headhunt 模拟一次十连，并累计该用户的保底计数
+func headhunt(userId int64) []model.Operator {
+	r6prob := 2.0
+	r5prob := 8.0
+	r4prob := 50.0
+	r3prob := 40.0
+	times := 0
+	key := fmt.Sprintf("headhunt:%d", userId)
+	// 先原子占位 10 次，再以自增前的值作为保底计数，避免并发下发时读-改-写丢失计数。
+	if total := cache.RedisIncrBy(key, 10); total >= 10 {
+		times = int(total - 10)
+	}
+	var operators []model.Operator
+	for i := 0; i < 10; i++ {
+		var operator model.Operator
+		name := genOpeName(&r6prob, &r5prob, &r4prob, &r3prob, &times)
+		char := search.GetOperatorByName(name)
+		operator.Profession = char.Profession
+		operator.Rarity = char.Rarity
+		operator.ThumbURL = char.ThumbURL
+		operator.Name = char.Name
+		operators = append(operators, operator)
+		times++
+	}
+	return operators
 }
 
 // 生成干员

@@ -33,11 +33,7 @@ func TestConcurrentPagesDoNotMix(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := gin.New()
-	r.SetHTMLTemplate(Templates())
 	Register(r)
-	for _, name := range []string{"A", "B"} {
-		r.GET("/"+name, func(c *gin.Context) { c.HTML(http.StatusOK, name+".tmpl", c.Query("n")) })
-	}
 
 	var wg sync.WaitGroup
 	for i := 0; i < 200; i++ {
@@ -46,9 +42,6 @@ func TestConcurrentPagesDoNotMix(t *testing.T) {
 			defer wg.Done()
 			name := string("AB"[i%2])
 			want := fmt.Sprintf("%s:%d", name, i)
-			if got := get(r, fmt.Sprintf("/%s?n=%d", name, i)).Body.String(); got != want {
-				t.Errorf("网页路由返回 %q，期望 %q", got, want)
-			}
 			id, err := addPage(name+".tmpl", i)
 			if err != nil {
 				t.Error(err)
@@ -79,7 +72,7 @@ func TestProjectTemplates(t *testing.T) {
 		t.Fatal("没有找到模板")
 	}
 	for _, f := range files {
-		if Templates().Lookup(filepath.Base(f)) == nil {
+		if templates.Lookup(filepath.Base(f)) == nil {
 			t.Errorf("模板 %s 未加载", f)
 		}
 	}

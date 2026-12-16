@@ -4,10 +4,9 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/utils/cache"
-	"arknights_bot/utils/media"
-	"fmt"
+	"arknights_bot/utils/render"
+	"arknights_bot/utils/search"
 	"log"
-	"net/url"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"github.com/spf13/viper"
@@ -38,8 +37,8 @@ func OperatorHandle(update tgbotapi.Update) error {
 		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
 		return nil
 	}
-	operator := ParseOperator(name)
-	if operator.OP.Name == "" {
+	op := search.GetOperatorByName(name)
+	if op.Name == "" {
 		msg, err := config.Arknights.ReplyText(update.Message.Chat.ID, messageId, "查无此人，请输入正确的干员名称。")
 		messagecleaner.AddDelQueue(chatId, messageId, config.MsgDelDelay)
 		if err != nil {
@@ -48,7 +47,7 @@ func OperatorHandle(update tgbotapi.Update) error {
 		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
 		return nil
 	}
-	name = operator.OP.Name
+	name = op.Name
 	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
 
 	wikiURL := viper.GetString("api.wiki") + name
@@ -76,10 +75,11 @@ func OperatorHandle(update tgbotapi.Update) error {
 		return nil
 	}
 
-	port := viper.GetString("http.port")
-	pic, err := media.Screenshot(fmt.Sprintf("http://localhost:%s/operator?name=%s", port, url.QueryEscape(name)), 0, 1.5)
+	operator := ParseOperator(name)
+	pic, err := render.Image("Operator.tmpl", operator, render.Options{Scale: 1.5})
 	if err != nil {
-		config.Arknights.ReplyText(chatId, messageId, err.Error())
+		log.Println("生成干员图片失败:", err)
+		config.Arknights.ReplyText(chatId, messageId, "图片生成失败，请稍后重试。")
 		return nil
 	}
 	sendPhoto := tgbotapi.NewPhoto(chatId, tgbotapi.FileBytes{Bytes: pic})
@@ -90,6 +90,9 @@ func OperatorHandle(update tgbotapi.Update) error {
 		log.Println(err)
 		return err
 	}
-	cache.RedisSet(key, msg.Photo[0].FileID, 0)
+	// wiki 抓取失败时卡片内容不全，不缓存，下次查询重新生成
+	if operator.ProfessionBranch.Name != "" {
+		cache.RedisSet(key, msg.Photo[0].FileID, 0)
+	}
 	return nil
 }

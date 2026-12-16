@@ -178,7 +178,7 @@ docker compose up -d --build
 | `api.*` | 各数据源接口地址（PRTS Wiki、B站、森空岛等） |
 | `mysql.dsn` | MySQL/MariaDB 连接串 |
 | `redis.addr` / `pwd` / `db` / `pool_size` | Redis 配置 |
-| `http.host` / `port` | Web 服务监听地址与端口（用于生成查询图片，默认仅监听 `127.0.0.1`，如需公网访问将 `host` 改为 `0.0.0.0`） |
+| `http.host` / `port` | Web 服务监听地址与端口（只供本机的截图浏览器访问，默认监听 `127.0.0.1`，一般不需要修改） |
 | `telegraph.token` | Telegraph 页面 token（用于举报内容） |
 | `headhunt.*` | 寻访模拟卡池配置（每日次数、UP 与各星级干员池） |
 | `recruit.*` | 公招标签与缺失干员映射 |
@@ -227,7 +227,7 @@ local_assets:
 │   ├── core/
 │   │   ├── bot/           # Telegram 指令/回调注册
 │   │   ├── cron/          # 定时任务
-│   │   └── web/           # Gin Web 服务（帮助页、查询图片）
+│   │   └── web/           # 本地 Web 服务（供截图浏览器访问）
 │   ├── plugins/           # 功能插件
 │   │   ├── account/       # 账号绑定
 │   │   ├── apremind/      # 理智提醒
@@ -237,6 +237,7 @@ local_assets:
 │   │   ├── enemy/         # 敌人查询
 │   │   ├── gatekeeper/    # 入群验证
 │   │   ├── lottery/       # 抽奖
+│   │   ├── notice/        # 提示消息
 │   │   ├── operator/      # 干员查询
 │   │   ├── player/        # 玩家数据（box/state/gacha 等）
 │   │   ├── sign/          # 签到

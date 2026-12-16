@@ -1,8 +1,8 @@
 package account
 
 import (
-	"arknights_bot/config"
 	"arknights_bot/plugins/messagecleaner"
+	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/repo"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
@@ -17,26 +17,22 @@ func Bound(c *tgbotapi.Context) (userAccount UserAccount, players []UserPlayer, 
 		return
 	}
 	if res.RowsAffected == 0 {
-		msg, sendErr := c.Reply(fmt.Sprintf("未查询到绑定账号，请先进行[绑定](https://t.me/%s)。", viper.GetString("bot.name")), tgbotapi.WithMarkdownV2())
-		return userAccount, nil, false, cleanPrompt(c, msg, sendErr)
+		text := fmt.Sprintf("未查询到绑定账号，请先进行[绑定](https://t.me/%s)。", viper.GetString("bot.name"))
+		return userAccount, nil, false, prompt(c, notice.Notice{Text: text, ParseMode: tgbotapi.ModeMarkdownV2})
 	}
 	res = repo.GetPlayersByUserId(c.UserID()).Scan(&players)
 	if err = repo.CheckDB(res, c.ChatID()); err != nil {
 		return
 	}
 	if res.RowsAffected == 0 {
-		msg, sendErr := c.Send("您还未绑定任何角色！")
-		return userAccount, nil, false, cleanPrompt(c, msg, sendErr)
+		return userAccount, nil, false, prompt(c, notice.Notice{Text: "您还未绑定任何角色！", NoReply: true})
 	}
 	return userAccount, players, true, nil
 }
 
-// cleanPrompt 定时删除触发命令的消息和机器人的提示
-func cleanPrompt(c *tgbotapi.Context, prompt tgbotapi.Message, sendErr error) error {
+// prompt 提示用户去绑定，并清理触发命令的消息
+func prompt(c *tgbotapi.Context, n notice.Notice) error {
 	messagecleaner.AddDelQueue(c.ChatID(), c.Msg().MessageID, 5)
-	if sendErr != nil {
-		return sendErr
-	}
-	messagecleaner.AddDelQueue(prompt.Chat.ID, prompt.MessageID, config.MsgDelDelay)
-	return nil
+	n.AutoClean = true
+	return notice.Send(c, n)
 }

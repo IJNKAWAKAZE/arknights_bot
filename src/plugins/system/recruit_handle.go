@@ -3,9 +3,9 @@ package system
 import (
 	"arknights_bot/config"
 	"arknights_bot/utils/media"
-	"fmt"
+	"arknights_bot/utils/render"
+	"arknights_bot/utils/search"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
 	"log"
 	"strings"
 )
@@ -25,6 +25,10 @@ func ReplyRecruitHandle(update tgbotapi.Update) error {
 	text := strings.Split(update.Message.Text, " ")
 	param := text[len(text)-1]
 	photos := update.Message.ReplyToMessage.Photo
+	if len(photos) == 0 {
+		_, err := config.Arknights.ReplyText(chatId, messageId, "请回复一张公招标签的截图。")
+		return err
+	}
 	return recruit(chatId, messageId, param, photos[len(photos)-1].FileID)
 }
 
@@ -68,10 +72,14 @@ func recruit(chatId int64, messageId int64, param, fileId string) error {
 	}
 	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
 
-	port := viper.GetString("http.port")
-	pic, err := media.Screenshot(fmt.Sprintf("http://localhost:%s/recruit?tags=%s&client=%s", port, strings.Join(tags, " "), param), 0, 1.5)
+	config.DataMu.RLock()
+	recruitMissing := config.RecruitMissing
+	config.DataMu.RUnlock()
+	list := matchRecruit(tags, param, search.GetRecruitOperatorList(), recruitMissing)
+	pic, err := render.Image("Recruit.tmpl", list, render.Options{Scale: 1.5})
 	if err != nil {
-		_, err := config.Arknights.ReplyText(chatId, messageId, err.Error())
+		log.Println("生成公招图片失败:", err)
+		_, err := config.Arknights.ReplyText(chatId, messageId, renderFailed)
 		if err != nil {
 			return err
 		}

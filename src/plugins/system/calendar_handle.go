@@ -3,10 +3,9 @@ package system
 import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/messagecleaner"
-	"arknights_bot/utils/media"
-	"fmt"
+	"arknights_bot/utils/render"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
+	"log"
 )
 
 // CalendarHandle 活动日历
@@ -15,15 +14,28 @@ func CalendarHandle(update tgbotapi.Update) error {
 	messageId := update.Message.MessageID
 
 	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
-	port := viper.GetString("http.port")
-	pic, err := media.Screenshot(fmt.Sprintf("http://localhost:%s/calendar", port), 0, 1.5)
+	calendar, err := loadCalendar()
 	if err != nil {
-		msg, _ := config.Arknights.ReplyText(chatId, messageId, err.Error())
-		messagecleaner.AddDelQueue(chatId, msg.MessageID, 5)
-		return nil
+		log.Println("获取活动日历失败:", err)
+		return replyTemporary(chatId, messageId, "活动日历获取失败，请稍后重试。")
+	}
+	pic, err := render.Image("Calendar.tmpl", calendar, render.Options{Scale: 1.5})
+	if err != nil {
+		log.Println("生成活动日历图片失败:", err)
+		return replyTemporary(chatId, messageId, renderFailed)
 	}
 	sendDocument := tgbotapi.NewDocument(chatId, tgbotapi.FileBytes{Bytes: pic, Name: "calendar.jpg"})
 	sendDocument.ReplyToMessageID = messageId
 	config.Arknights.Send(sendDocument)
+	return nil
+}
+
+// replyTemporary 回复一条 5 秒后自动删除的提示
+func replyTemporary(chatId, messageId int64, text string) error {
+	msg, err := config.Arknights.ReplyText(chatId, messageId, text)
+	if err != nil {
+		return err
+	}
+	messagecleaner.AddDelQueue(chatId, msg.MessageID, 5)
 	return nil
 }

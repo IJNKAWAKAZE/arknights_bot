@@ -271,12 +271,6 @@ func Screenshot(url string, waitTime float64, scale float64) ([]byte, error) {
 		log.Println("元素未加载取消截图操作")
 		return nil, fmt.Errorf("元素未加载")
 	}
-	// 检测错误页，把错误文本作为截图失败原因返回
-	if class, _ := locator.GetAttribute("class"); strings.Contains(class, "error") {
-		if text, err := locator.InnerText(); err == nil && text != "" {
-			return nil, fmt.Errorf("%s", text)
-		}
-	}
 	screenshot, err := locator.Screenshot(playwright.LocatorScreenshotOptions{Type: playwright.ScreenshotTypeJpeg})
 	if err != nil {
 		return nil, fmt.Errorf("截图失败: %w", err)
