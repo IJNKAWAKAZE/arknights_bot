@@ -25,7 +25,6 @@ type MissingChar struct {
 
 func Missing(r *gin.Engine) {
 	r.GET("/missing", func(c *gin.Context) {
-		r.LoadHTMLFiles("./template/Missing.tmpl")
 		var missingInfo MissingInfo
 		param := c.Query("param")
 		userId, _ := strconv.ParseInt(c.Query("userId"), 10, 64)

@@ -143,7 +143,6 @@ func init() {
 
 func Base(r *gin.Engine) {
 	r.GET("/base", func(c *gin.Context) {
-		r.LoadHTMLFiles("./template/Base.tmpl")
 		var playerBase PlayerBase
 		userId, _ := strconv.ParseInt(c.Query("userId"), 10, 64)
 		uid := c.Query("uid")

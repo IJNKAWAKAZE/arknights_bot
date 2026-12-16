@@ -17,7 +17,6 @@ type RecruitList struct {
 
 func Recruit(r *gin.Engine) {
 	r.GET("/recruit", func(c *gin.Context) {
-		r.LoadHTMLFiles("./template/Recruit.tmpl")
 		tags := strings.Split(c.Query("tags"), " ")
 		client := c.Query("client")
 		var recruitList []RecruitList

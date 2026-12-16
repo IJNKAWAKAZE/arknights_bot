@@ -8,6 +8,7 @@ import (
 	"arknights_bot/core/web"
 	"arknights_bot/plugins/gatekeeper"
 	"arknights_bot/utils/media"
+	"arknights_bot/utils/render"
 	"context"
 	"flag"
 	"log"
@@ -26,6 +27,10 @@ func Execute() {
 }
 
 func Launch() {
+	//加载网页模板
+	if err := render.Load("./template/*.tmpl"); err != nil {
+		log.Fatalf("模板加载失败：%v", err)
+	}
 	//初始化数据库连接
 	err := config.DB()
 	if err != nil {

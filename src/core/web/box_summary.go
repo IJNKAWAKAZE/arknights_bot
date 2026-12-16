@@ -54,7 +54,6 @@ type BoxSummary struct {
 
 func Summary(r *gin.Engine) {
 	r.GET("/boxSummary", func(c *gin.Context) {
-		r.LoadHTMLFiles("./template/BoxSummary.tmpl")
 		userId, _ := strconv.ParseInt(c.Query("userId"), 10, 64)
 		uid := c.Query("uid")
 		sklandId := c.Query("sklandId")

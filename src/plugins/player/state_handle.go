@@ -4,16 +4,17 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/commandoperation"
-	"arknights_bot/utils/media"
-	"fmt"
+	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/render"
+	"errors"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
 )
 
 type PlayerOperationState struct {
 	commandoperation.OperationAbstract
 }
 
+// Run 当前状态：取数据 → 渲染 → 发送
 func (_ PlayerOperationState) Run(uid string, userAccount account.UserAccount, chatId int64, message *tgbotapi.Message) error {
 	messageId := message.MessageID
 	if userAccount.ServerName == "国际服" {
@@ -22,14 +23,31 @@ func (_ PlayerOperationState) Run(uid string, userAccount account.UserAccount, c
 	}
 	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
 
-	port := viper.GetString("http.port")
-	pic, err := media.Screenshot(fmt.Sprintf("http://localhost:%s/state?userId=%d&uid=%s&sklandId=%s", port, userAccount.UserNumber, uid, userAccount.SklandId), 0, 1)
+	state, err := loadState(userAccount, uid)
 	if err != nil {
-		config.Arknights.SendMarkdownV2(chatId, err.Error(), messageId)
-		return nil
+		return replyLoadError(chatId, messageId, err)
 	}
-	sendPhoto := tgbotapi.NewPhoto(chatId, tgbotapi.FileBytes{Bytes: pic})
-	sendPhoto.ReplyToMessageID = messageId
-	config.Arknights.Send(sendPhoto)
-	return nil
+	pic, err := render.Image("State.tmpl", state, 1)
+	if err != nil {
+		return replyRenderError(chatId, messageId, err)
+	}
+	_, err = config.Arknights.SendPhotoTo(chatId, tgbotapi.FileBytes{Bytes: pic, Name: "state.jpg"}, tgbotapi.WithReplyTo(messageId))
+	return err
+}
+
+// loadState 获取状态页需要的数据
+func loadState(userAccount account.UserAccount, uid string) (*skland.PlayerStatistic, error) {
+	playerData, userAccount, skAccount, err := GetPlayerData(userAccount.UserNumber, userAccount.SklandId, uid)
+	if err != nil {
+		return nil, err
+	}
+	state, _, err := skland.GetPlayerStatistic(uid, skAccount, userAccount.ServerName)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return nil, errors.New("森空岛未返回状态数据")
+	}
+	state.Avatar = playerData.Status.Secretary.SkinID
+	return state, nil
 }

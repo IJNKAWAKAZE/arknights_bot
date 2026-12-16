@@ -248,6 +248,7 @@ local_assets:
 │       ├── cache/         # Redis 封装
 │       ├── repo/          # 数据库查询
 │       ├── media/         # 截图/图片/OCR
+│       ├── render/        # 数据套模板并截图
 │       ├── search/        # 干员/敌人搜索
 │       ├── localassets/   # 图床素材本地缓存
 │       └── hashutil/      # 哈希/随机字符串

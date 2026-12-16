@@ -33,7 +33,6 @@ type Equip struct {
 
 func BoxDetail(r *gin.Engine) {
 	r.GET("/boxDetail", func(c *gin.Context) {
-		r.LoadHTMLFiles("./template/BoxDetail.tmpl")
 		var detailList []Detail
 		userId, _ := strconv.ParseInt(c.Query("userId"), 10, 64)
 		uid := c.Query("uid")

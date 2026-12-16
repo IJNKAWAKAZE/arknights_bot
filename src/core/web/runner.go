@@ -2,6 +2,7 @@ package web
 
 import (
 	"arknights_bot/utils/localassets"
+	"arknights_bot/utils/render"
 	"context"
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
@@ -17,12 +18,14 @@ var stopping bool
 func Start() {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.Default()
+	// 模板在启动时一次加载；不能在请求里重新加载，否则并发请求会互相替换模板
+	r.SetHTMLTemplate(render.Templates())
 	// 本地素材缓存：开启后页面里的图床地址会改写成同源的 /local-assets 地址
 	localassets.Register(r)
 	r.Static("/assets", "./assets")
 	r.Static("/template/js", "./template/js")
+	render.Register(r)
 	Help(r)
-	State(r)
 	Box(r)
 	Missing(r)
 	Gacha(r)
