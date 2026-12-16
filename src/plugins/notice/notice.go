@@ -21,6 +21,16 @@ func Tip(c *tgbotapi.Context, text string) error {
 	return Send(c, Notice{Text: text})
 }
 
+// Brief 回复一条纯文本提示，过一会儿自动删除
+func Brief(c *tgbotapi.Context, text string) error {
+	return Send(c, Notice{Text: text, AutoClean: true})
+}
+
+// CleanCommand 在 5 秒后删除触发命令的消息
+func CleanCommand(c *tgbotapi.Context) {
+	messagecleaner.AddDelQueue(c.ChatID(), c.Msg().MessageID, 5)
+}
+
 // Send 发送提示
 func Send(c *tgbotapi.Context, n Notice) error {
 	var opts []tgbotapi.SendOption

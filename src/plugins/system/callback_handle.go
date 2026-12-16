@@ -2,8 +2,8 @@ package system
 
 import (
 	"arknights_bot/config"
-	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
+	"log"
 	"strconv"
 	"strings"
 )
@@ -29,7 +29,7 @@ func Report(callBack tgbotapi.Update) error {
 	}
 
 	if d[1] == "BAN" {
-		fmt.Printf("在群组 %s 用户 %s 封禁了 %d", callbackQuery.Message.Chat.Title, callbackQuery.From.FullName(), target)
+		log.Printf("在群组 %s 用户 %s 封禁了 %d", callbackQuery.Message.Chat.Title, callbackQuery.From.FullName(), target)
 		config.Arknights.BanChatMember(chatId, target)
 		delMsg := tgbotapi.NewDeleteMessage(chatId, targetMessageId)
 		config.Arknights.Send(delMsg)

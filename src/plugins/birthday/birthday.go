@@ -25,7 +25,11 @@ func Birthday() {
 
 	// 存在过生日干员
 	template := "很抱歉打断您的浏览🖐\n今天是%s的生日，把这条消息转发在五个群，%s就会从泰拉飞到你家来陪你，我试过了没有用，还会被群友骂舟批，但是今天真的是%s的生日。"
-	groups := repo.GetBirthdayGroups()
+	groups, err := repo.GetBirthdayGroups()
+	if err != nil {
+		log.Println("查询生日推送群失败:", err)
+		return
+	}
 	for _, group := range groups {
 		if month == time.December && day == 24 {
 			sendPhoto := tgbotapi.NewPhoto(group, tgbotapi.FilePath("./assets/common/FrostNova.jpg"))

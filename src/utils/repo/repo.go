@@ -2,50 +2,9 @@ package repo
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/utils/model"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	gonanoid "github.com/matoous/go-nanoid/v2"
 	"gorm.io/gorm"
 	"slices"
 )
-
-// SaveInvite 保存邀请记录
-func SaveInvite(message *tgbotapi.Message, member *tgbotapi.User) {
-	id, _ := gonanoid.New(32)
-	groupInvite := model.GroupInvite{
-		Id:           id,
-		GroupName:    message.Chat.Title,
-		GroupNumber:  message.Chat.ID,
-		UserName:     message.From.FullName(),
-		UserNumber:   message.From.ID,
-		MemberName:   member.FullName(),
-		MemberNumber: member.ID,
-	}
-
-	config.DBEngine.Table("group_invite").Create(&groupInvite)
-}
-
-// SaveJoined 保存入群记录
-func SaveJoined(message *tgbotapi.Message) {
-	id, _ := gonanoid.New(32)
-	groupJoined := model.GroupJoined{
-		Id:          id,
-		GroupName:   message.Chat.Title,
-		GroupNumber: message.Chat.ID,
-		News:        0,
-		Reg:         -1,
-		Welcome:     "",
-		Birthday:    0,
-		RequestMode: 0,
-	}
-
-	config.DBEngine.Table("group_joined").Create(&groupJoined)
-}
-
-// GetJoinedByChatId 查询入群记录
-func GetJoinedByChatId(chatId int64) *gorm.DB {
-	return config.DBEngine.Raw("select * from group_joined where group_number = ? limit 1", chatId)
-}
 
 // GetAccountByUserId 查询账号信息
 func GetAccountByUserId(userId int64) *gorm.DB {
@@ -137,20 +96,6 @@ func GetApRemindByUserId(userId int64) *gorm.DB {
 	return config.DBEngine.Raw("select * from user_ap_remind where user_number = ?", userId)
 }
 
-// GetNewsGroups 获取开启消息推送的群组
-func GetNewsGroups() []int64 {
-	var groups []int64
-	config.DBEngine.Raw("select group_number from group_joined where news = 1 group by group_number").Scan(&groups)
-	return groups
-}
-
-// GetBirthdayGroups 获取开启生日推送的群组
-func GetBirthdayGroups() []int64 {
-	var groups []int64
-	config.DBEngine.Raw("select group_number from group_joined where birthday = 1 group by group_number").Scan(&groups)
-	return groups
-}
-
 // GetUserGacha 获取角色抽卡记录
 func GetUserGacha(userId int64, uid string) *gorm.DB {
 	return config.DBEngine.Raw("select * from user_gacha where user_number = ? and uid = ? order by ts desc, pool_order desc", userId, uid)
@@ -159,24 +104,4 @@ func GetUserGacha(userId int64, uid string) *gorm.DB {
 // GetUserPoolCount 获取角色卡池水位
 func GetUserPoolCount(userId int64, uid string) *gorm.DB {
 	return config.DBEngine.Raw("select pool_name, count(1) pool_count, max(ts) ts from user_gacha where user_number = ? and uid = ? group by pool_name order by ts", userId, uid)
-}
-
-// GetAllGroupLottery 查询所有抽奖记录
-func GetAllGroupLottery() *gorm.DB {
-	return config.DBEngine.Raw("select * from group_lottery where status in (1, 2)")
-}
-
-// GetGroupLottery 查询群组抽奖记录
-func GetGroupLottery(chatId int64) *gorm.DB {
-	return config.DBEngine.Raw("select * from group_lottery where group_number = ? and status in (1, 2)", chatId)
-}
-
-// GetLotteryDetails 查询抽奖参与列表
-func GetLotteryDetails(lotteryId string) *gorm.DB {
-	return config.DBEngine.Raw("select * from group_lottery_detail where lottery_id = ? order by lottery_number", lotteryId)
-}
-
-// GetLotteryDetail 查询抽奖详情
-func GetLotteryDetail(lotteryId string, lotteryNum int) *gorm.DB {
-	return config.DBEngine.Raw("select * from group_lottery_detail where lottery_id = ? and lottery_number = ?", lotteryId, lotteryNum)
 }

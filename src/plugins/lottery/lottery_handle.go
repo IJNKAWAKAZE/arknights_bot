@@ -1,304 +1,153 @@
 package lottery
 
 import (
-	"arknights_bot/config"
 	"arknights_bot/plugins/messagecleaner"
+	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/model"
 	"arknights_bot/utils/render"
 	"arknights_bot/utils/repo"
 	"fmt"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	gonanoid "github.com/matoous/go-nanoid/v2"
 	"log"
-	"math/rand"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 	"time"
+
+	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
 
-// StartLotteryHandle 开启抽奖活动
-func StartLotteryHandle(update tgbotapi.Update) error {
-	message := update.Message
-	chatId := update.Message.Chat.ID
-	userId := update.Message.From.ID
-	param := update.Message.CommandArguments()
-	messageId := message.MessageID
-	messagecleaner.AddDelQueue(chatId, messageId, 5)
+const (
+	maxNumber  = 100 // 可选号码为 1 到 maxNumber
+	drawCount  = 5   // 每次抽取的号码个数
+	timeLayout = "2006-01-02 15:04:05"
+	defaultTTL = 7 * 24 * time.Hour // 默认的报名时间
+)
 
-	if !config.Arknights.IsAdminWithPermissions(chatId, userId, tgbotapi.AdminCanRestrictMembers) {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "无使用权限！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+// 开启、停止、抽取、结束的权限在注册时由 AdminOnly 检查。
+// 同一个群的命令依次执行，因此检查和写入之间不会有其他人插入。
+
+// current 查询当前抽奖，没有时提示用户并返回 false
+func current(c *tgbotapi.Context) (lottery model.GroupLottery, ok bool, err error) {
+	notice.CleanCommand(c)
+	lottery, ok, err = repo.GetLottery(c.ChatID())
+	if err = repo.Check(err, c.ChatID()); err != nil {
+		return lottery, false, err
 	}
-	// 检查参数是否为 24 小时制时间的年月日时分秒格式
-	var endTime time.Time
-	if param != "" {
-		t, err := time.ParseInLocation("2006-01-02 15:04:05", param, time.Local)
+	if !ok {
+		err = notice.Brief(c, "当前群组暂无正在进行的抽奖活动！")
+	}
+	return lottery, ok, err
+}
+
+// StartLotteryHandle 开启抽奖活动
+func StartLotteryHandle(c *tgbotapi.Context) error {
+	notice.CleanCommand(c)
+	endTime := time.Now().Add(defaultTTL)
+	if param := c.Message.CommandArguments(); param != "" {
+		t, err := time.ParseInLocation(timeLayout, param, time.Local)
 		if err != nil {
-			msg, err := config.Arknights.ReplyText(chatId, messageId, "参数格式错误！请输入 YYYY-MM-DD HH:MM:SS 格式")
-			if err != nil {
-				return err
-			}
-			messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-			return nil
+			return notice.Brief(c, "参数格式错误！请输入 YYYY-MM-DD HH:MM:SS 格式")
+		}
+		if !t.After(time.Now()) {
+			return notice.Brief(c, "报名截止时间必须晚于当前时间！")
 		}
 		endTime = t
 	}
-
-	// 如果没有设置报名截止时间（参数为空）
-	if endTime.IsZero() {
-		endTime = time.Now().Add(time.Hour * 24 * 7) // 默认 7 天后截止报名
-	}
-	// 检查是否存在已开启的抽奖
-	var lottery model.GroupLottery
-	if err := repo.CheckDB(repo.GetGroupLottery(chatId).Scan(&lottery), chatId); err != nil {
+	_, exists, err := repo.GetLottery(c.ChatID())
+	if err := repo.Check(err, c.ChatID()); err != nil {
 		return err
 	}
-	if lottery.Id != "" {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "已有正在进行的抽奖活动，请先结束当前抽奖！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+	if exists {
+		return notice.Brief(c, "已有正在进行的抽奖活动，请先结束当前抽奖！")
 	}
-
-	// 保存抽奖记录
-	id, _ := gonanoid.New(32)
-	groupLottery := model.GroupLottery{
-		Id:          id,
-		GroupName:   message.Chat.Title,
-		GroupNumber: message.Chat.ID,
-		Status:      1,
-		EndTime:     endTime,
-	}
-	res := config.DBEngine.Table("group_lottery").Create(&groupLottery)
-	if err := repo.CheckDB(res, chatId); err != nil {
+	if err := repo.Check(repo.CreateLottery(c.Message.Chat, endTime), c.ChatID()); err != nil {
 		return err
 	}
-	config.Arknights.SendMarkdownV2(chatId, tgbotapi.EscapeText(tgbotapi.ModeMarkdownV2, fmt.Sprintf("🎉 *抽奖活动已开启*\n\n📅 *报名截止时间*：%s\n\n📝 *指令说明*：\n🔹 参与选号：`/join_lottery [1-100]`\n🔹 查看详情：`/lottery_detail`\n\n⚙️ *管理指令*：\n🔸 停止报名：`/stop_lottery`\n🔸 进行抽奖：`/lottery`\n🔸 结束抽奖：`/end_lottery`", endTime.Format("2006-01-02 15:04:05"))), messageId)
-	return nil
+	_, err = c.Reply(fmt.Sprintf("🎉 *抽奖活动已开启*\n\n"+
+		"📅 *报名截止时间*：%s\n\n"+
+		"📝 *指令说明*：\n🔹 参与选号：`/join_lottery [1-100]`\n🔹 查看详情：`/lottery_detail`\n\n"+
+		"⚙️ *管理指令*：\n🔸 停止报名：`/stop_lottery`\n🔸 进行抽奖：`/lottery`\n🔸 结束抽奖：`/end_lottery`",
+		tgbotapi.EscapeText(tgbotapi.ModeMarkdownV2, endTime.Format(timeLayout))), tgbotapi.WithMarkdownV2())
+	return err
 }
 
 // StopLotteryHandle 停止抽奖报名
-func StopLotteryHandle(update tgbotapi.Update) error {
-	chatId := update.Message.Chat.ID
-	userId := update.Message.From.ID
-	messageId := update.Message.MessageID
-	messagecleaner.AddDelQueue(chatId, messageId, 5)
-	if !config.Arknights.IsAdminWithPermissions(chatId, userId, tgbotapi.AdminCanRestrictMembers) {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "无使用权限！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-	var lottery model.GroupLottery
-	if err := repo.CheckDB(repo.GetGroupLottery(chatId).Scan(&lottery), chatId); err != nil {
+func StopLotteryHandle(c *tgbotapi.Context) error {
+	lottery, ok, err := current(c)
+	if err != nil || !ok {
 		return err
 	}
-	if lottery.Id == "" {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "当前群组暂无正在进行的抽奖活动！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+	if lottery.Status == repo.LotteryStopped {
+		return notice.Brief(c, "抽奖活动已停止报名，请勿重复操作！")
 	}
-	if lottery.Status == 2 {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "抽奖活动已停止报名，请勿重复操作！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-	lottery.Status = 2
-	if err := repo.CheckDB(config.DBEngine.Table("group_lottery").Save(&lottery), chatId); err != nil {
+	if err := repo.Check(repo.SetLotteryStatus(lottery.Id, repo.LotteryStopped), c.ChatID()); err != nil {
 		return err
 	}
-	msg, err := config.Arknights.ReplyText(chatId, messageId, "抽奖活动已停止报名！")
-	if err != nil {
-		return err
-	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-	return nil
+	return notice.Brief(c, "抽奖活动已停止报名！")
 }
 
 // EndLotteryHandle 结束抽奖活动
-func EndLotteryHandle(update tgbotapi.Update) error {
-	chatId := update.Message.Chat.ID
-	userId := update.Message.From.ID
-	messageId := update.Message.MessageID
-	messagecleaner.AddDelQueue(chatId, messageId, 5)
-	if !config.Arknights.IsAdminWithPermissions(chatId, userId, tgbotapi.AdminCanRestrictMembers) {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "无使用权限！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-	var lottery model.GroupLottery
-	if err := repo.CheckDB(repo.GetGroupLottery(chatId).Scan(&lottery), chatId); err != nil {
+func EndLotteryHandle(c *tgbotapi.Context) error {
+	lottery, ok, err := current(c)
+	if err != nil || !ok {
 		return err
 	}
-	if lottery.Id == "" {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "当前群组暂无抽奖活动！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-	lottery.Status = 0
-	if err := repo.CheckDB(config.DBEngine.Table("group_lottery").Save(&lottery), chatId); err != nil {
+	if err := repo.Check(repo.SetLotteryStatus(lottery.Id, repo.LotteryEnded), c.ChatID()); err != nil {
 		return err
 	}
-	msg, err := config.Arknights.ReplyText(chatId, messageId, "抽奖活动已结束！")
-	if err != nil {
-		return err
-	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-	return nil
+	return notice.Brief(c, "抽奖活动已结束！")
 }
 
 // JoinLotteryHandle 参加抽奖活动
-func JoinLotteryHandle(update tgbotapi.Update) error {
-	chatId := update.Message.Chat.ID
-	userId := update.Message.From.ID
-	param := update.Message.CommandArguments()
-	messageId := update.Message.MessageID
-	messagecleaner.AddDelQueue(chatId, messageId, 5)
-
-	// 检查当前群组是否存在已开启的抽奖
-	var lottery model.GroupLottery
-	if err := repo.CheckDB(repo.GetGroupLottery(chatId).Scan(&lottery), chatId); err != nil {
+func JoinLotteryHandle(c *tgbotapi.Context) error {
+	lottery, ok, err := current(c)
+	if err != nil || !ok {
 		return err
 	}
-	if lottery.Id == "" {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "当前群组暂无正在进行的抽奖活动！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+	if lottery.Status == repo.LotteryStopped || lottery.EndTime.Before(time.Now()) {
+		return notice.Brief(c, "抽奖活动已停止报名！")
 	}
-
-	if lottery.Status == 2 {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "抽奖活动已停止报名！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+	number, err := strconv.Atoi(c.Message.CommandArguments())
+	if err != nil || number < 1 || number > maxNumber {
+		return notice.Brief(c, fmt.Sprintf("输入的数字不合法，请输入 1-%d 之间的整数！", maxNumber))
 	}
-
-	// 检查用户输入的数字是否合法 (1-100)
-	lotteryNum, err := strconv.Atoi(param)
-	if err != nil || lotteryNum < 1 || lotteryNum > 100 {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "输入的数字不合法，请输入 1-100 之间的整数！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-
-	// 检查用户是否已经参与过本次抽奖
-	var detail model.GroupLotteryDetail
-	if err := repo.CheckDB(config.DBEngine.Raw("select * from group_lottery_detail where lottery_id = ? and user_number = ?", lottery.Id, userId).Scan(&detail), chatId); err != nil {
+	mine, joined, err := repo.GetLotteryByUser(lottery.Id, c.UserID())
+	if err := repo.Check(err, c.ChatID()); err != nil {
 		return err
 	}
-	if detail.Id != "" {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, fmt.Sprintf("您已参加过本次抽奖，选择的数字是：%d", detail.LotteryNumber))
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+	if joined {
+		return notice.Brief(c, fmt.Sprintf("您已参加过本次抽奖，选择的数字是：%d", mine.LotteryNumber))
 	}
-
-	// 检查数字是否已被其他用户选中
-	var otherDetail model.GroupLotteryDetail
-	if err := repo.CheckDB(repo.GetLotteryDetail(lottery.Id, lotteryNum).Scan(&otherDetail), chatId); err != nil {
+	_, taken, err := repo.GetLotteryByNumber(lottery.Id, number)
+	if err := repo.Check(err, c.ChatID()); err != nil {
 		return err
 	}
-	if otherDetail.Id != "" {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, fmt.Sprintf("数字 %d 已被其他用户选择，请尝试其他数字！", lotteryNum))
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+	if taken {
+		return notice.Brief(c, fmt.Sprintf("数字 %d 已被其他用户选择，请尝试其他数字！", number))
 	}
-
-	// 保存抽奖详情
-	id, _ := gonanoid.New(32)
-	groupLotteryDetail := model.GroupLotteryDetail{
-		Id:            id,
-		LotteryId:     lottery.Id,
-		UserName:      update.Message.From.FullName(),
-		UserNumber:    userId,
-		LotteryNumber: int64(lotteryNum),
-		Status:        0,
-	}
-	if err := repo.CheckDB(config.DBEngine.Table("group_lottery_detail").Create(&groupLotteryDetail), chatId); err != nil {
+	if err := repo.Check(repo.JoinLottery(lottery.Id, c.Message.From, number), c.ChatID()); err != nil {
 		return err
 	}
-
-	msg, err := config.Arknights.ReplyText(chatId, messageId, fmt.Sprintf("参与成功！您选择的数字是：%d", lotteryNum))
-	if err != nil {
-		return err
-	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-	return nil
+	return notice.Brief(c, fmt.Sprintf("参与成功！您选择的数字是：%d", number))
 }
 
 // LotteryDetailHandle 查看参加详情
-func LotteryDetailHandle(update tgbotapi.Update) error {
-	chatId := update.Message.Chat.ID
-	messageId := update.Message.MessageID
-	messagecleaner.AddDelQueue(chatId, messageId, 5)
-
-	// 检查是否存在已开启的抽奖
-	var lottery model.GroupLottery
-	if err := repo.CheckDB(repo.GetGroupLottery(chatId).Scan(&lottery), chatId); err != nil {
+func LotteryDetailHandle(c *tgbotapi.Context) error {
+	lottery, ok, err := current(c)
+	if err != nil || !ok {
 		return err
 	}
-	if lottery.Id == "" {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "当前群组暂无正在进行的抽奖活动！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-
-	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
-
-	var details []model.GroupLotteryDetail
-	if err := repo.CheckDB(repo.GetLotteryDetails(lottery.Id).Scan(&details), chatId); err != nil {
+	_, _ = c.API().SendChatAction(c.ChatID(), "upload_photo")
+	details, err := repo.GetLotteryDetails(lottery.Id)
+	if err := repo.Check(err, c.ChatID()); err != nil {
 		return err
 	}
 	pic, err := render.Image("Lottery.tmpl", details, render.Options{Scale: 1.5})
 	if err != nil {
 		log.Println("生成抽奖详情图片失败:", err)
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "生成详情图片失败，请稍后再试！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+		return notice.Brief(c, "生成详情图片失败，请稍后再试！")
 	}
-
-	sendPhoto := tgbotapi.NewPhoto(chatId, tgbotapi.FileBytes{Bytes: pic})
-	sendPhoto.ReplyToMessageID = messageId
-	msg, err := config.Arknights.Send(sendPhoto)
+	msg, err := c.ReplyPhoto(tgbotapi.FileBytes{Bytes: pic})
 	if err != nil {
 		return err
 	}
@@ -307,95 +156,49 @@ func LotteryDetailHandle(update tgbotapi.Update) error {
 }
 
 // LotteryHandle 进行抽奖
-func LotteryHandle(update tgbotapi.Update) error {
-	chatId := update.Message.Chat.ID
-	userId := update.Message.From.ID
-	messageId := update.Message.MessageID
-	messagecleaner.AddDelQueue(chatId, messageId, 5)
-
-	if !config.Arknights.IsAdminWithPermissions(chatId, userId, tgbotapi.AdminCanRestrictMembers) {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "无使用权限！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-
-	// 检查当前群组是否存在已开启的抽奖
-	var lottery model.GroupLottery
-	if err := repo.CheckDB(repo.GetGroupLottery(chatId).Scan(&lottery), chatId); err != nil {
+func LotteryHandle(c *tgbotapi.Context) error {
+	lottery, ok, err := current(c)
+	if err != nil || !ok {
 		return err
 	}
-	if lottery.Id == "" {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "当前群组暂无正在进行的抽奖活动！")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-
-	// 开始随机抽奖
-	r := rand.New(rand.NewSource(time.Now().UnixNano()))
-	var winningWinner *model.GroupLotteryDetail
+	var winner *model.GroupLotteryDetail
 	var results []string
-
-	for i := 1; i <= 5; i++ {
-		luckyNum := r.Intn(100) + 1 // 1-100
-		var winner model.GroupLotteryDetail
-		if err := repo.CheckDB(repo.GetLotteryDetail(lottery.Id, luckyNum).Scan(&winner), chatId); err != nil {
+	for i := 1; i <= drawCount; i++ {
+		number := rand.IntN(maxNumber) + 1
+		detail, taken, err := repo.GetLotteryByNumber(lottery.Id, number)
+		if err := repo.Check(err, c.ChatID()); err != nil {
 			return err
 		}
-
-		if winner.Id != "" && winner.Status == 0 && winningWinner == nil {
-			// 找到第一个未中奖用户，设为本轮唯一中奖者
-			winner.Status = 1
-			if err := repo.CheckDB(config.DBEngine.Table("group_lottery_detail").Save(&winner), chatId); err != nil {
+		text := "无人选择"
+		switch {
+		case taken && detail.Status == 0 && winner == nil:
+			// 第一个没有中过奖的用户是本轮唯一中奖者
+			if err := repo.Check(repo.MarkLotteryWinner(detail.Id), c.ChatID()); err != nil {
 				return err
 			}
-			winningWinner = &winner
-			results = append(results, fmt.Sprintf("第 %d 个号码：%d — 中奖", i, luckyNum))
-		} else if winner.Id != "" {
-			// 有人选但已有中奖者产生或该用户已在中奖名单中
-			statusText := "已选出中奖者"
-			if winner.Status == 1 {
-				statusText = "已中奖"
-			}
-			results = append(results, fmt.Sprintf("第 %d 个号码：%d — %s", i, luckyNum, statusText))
-		} else {
-			// 无人选择
-			results = append(results, fmt.Sprintf("第 %d 个号码：%d — 无人选择", i, luckyNum))
+			winner = &detail
+			text = "中奖"
+		case taken && detail.Status == 1:
+			text = "已中奖"
+		case taken:
+			text = "已选出中奖者"
 		}
+		results = append(results, fmt.Sprintf("第 %d 个号码：%d — %s", i, number, text))
 	}
 
-	// 发送抽奖报告
-	msgText := "*💎 抽奖选号结果：*\n\n" + strings.Join(results, "\n")
-	if winningWinner != nil {
-		msgText += fmt.Sprintf("\n\n恭喜 [%s](tg://user?id=%d) 成为本次幸运儿！🎉", tgbotapi.EscapeText(tgbotapi.ModeMarkdownV2, winningWinner.UserName), winningWinner.UserNumber)
+	text := "*💎 抽奖选号结果：*\n\n" + strings.Join(results, "\n")
+	if winner != nil {
+		text += fmt.Sprintf("\n\n恭喜 [%s](tg://user?id=%d) 成为本次幸运儿！🎉", tgbotapi.EscapeText(tgbotapi.ModeMarkdownV2, winner.UserName), winner.UserNumber)
 	} else {
-		msgText += "\n\n很遗憾，本次无人中奖 🌚"
+		text += "\n\n很遗憾，本次无人中奖 🌚"
 	}
-
-	config.Arknights.SendMarkdownV2(chatId, msgText, messageId)
-	return nil
+	_, err = c.Reply(text, tgbotapi.WithMarkdownV2())
+	return err
 }
 
-// CheckStopLottery 检查抽奖是否停止报名
+// CheckStopLottery 停止已到截止时间的报名
 func CheckStopLottery() {
-	var lotteryList []model.GroupLottery
-	if err := repo.GetAllGroupLottery().Scan(&lotteryList).Error; err != nil {
-		log.Println("查询抽奖失败:", err)
-		return
-	}
-	for _, lottery := range lotteryList {
-		if lottery.Status == 1 && lottery.EndTime.Before(time.Now()) {
-			lottery.Status = 2
-			if err := config.DBEngine.Table("group_lottery").Where("id = ? AND status = ?", lottery.Id, 1).Update("status", 2).Error; err != nil {
-				log.Println("停止抽奖报名失败:", err)
-				continue
-			}
-			log.Println("抽奖报名截止时间到达，报名已结束")
-		}
+	if err := repo.StopExpiredLotteries(time.Now()); err != nil {
+		log.Println("停止抽奖报名失败:", err)
 	}
 }

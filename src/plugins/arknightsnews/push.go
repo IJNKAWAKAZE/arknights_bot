@@ -70,7 +70,11 @@ func push(d Dynamic) {
 		finish()
 		return
 	}
-	groups := repo.GetNewsGroups()
+	groups, err := repo.GetNewsGroups()
+	if err != nil {
+		log.Println("查询推送群失败:", err)
+		return
+	}
 	if len(groups) == 0 {
 		finish()
 		return

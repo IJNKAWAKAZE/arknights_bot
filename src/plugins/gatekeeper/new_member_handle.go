@@ -2,7 +2,6 @@ package gatekeeper
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"github.com/spf13/viper"
@@ -11,8 +10,8 @@ import (
 
 func NewMemberHandle(update tgbotapi.Update) error {
 	message := update.Message
-	var joined model.GroupJoined
-	if err := repo.GetJoinedByChatId(message.Chat.ID).Scan(&joined).Error; err != nil {
+	joined, err := repo.GetGroup(message.Chat.ID)
+	if err != nil {
 		log.Println("查询群设置失败，按普通入群处理:", err)
 	}
 	if joined.RequestMode == 1 { // 不使用此验证
@@ -53,7 +52,9 @@ func NewMemberHandle(update tgbotapi.Update) error {
 		}
 		// 机器人被邀请加群
 		if member.UserName == viper.GetString("bot.name") {
-			repo.SaveJoined(message)
+			if err := repo.SaveGroup(message.Chat); err != nil {
+				log.Println("登记群失败:", err)
+			}
 			continue
 		}
 		// 邀请加入群组，无需进行验证

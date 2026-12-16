@@ -3,101 +3,61 @@ package system
 import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/messagecleaner"
+	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/cache"
 	"arknights_bot/utils/httpx"
 	"arknights_bot/utils/media"
-	"arknights_bot/utils/model"
 	"arknights_bot/utils/search"
-	"crypto/rand"
 	"fmt"
 	"github.com/PuerkitoBio/goquery"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"github.com/spf13/viper"
 	"log"
-	"math/big"
+	"math/rand/v2"
 	"strings"
 )
 
+// quizOptions 是每道题的选项数
+const quizOptions = 6
+
 // QuizHandle 云玩家检测
-func QuizHandle(update tgbotapi.Update) error {
-	chatId := update.Message.Chat.ID
-	userId := update.Message.From.ID
-	param := update.Message.CommandArguments()
+func QuizHandle(c *tgbotapi.Context) error {
+	chatId := c.ChatID()
+	param := c.Message.CommandArguments()
 	key := fmt.Sprintf("quiz:%d", chatId)
-
-	update.Message.Delete()
-
-	if param == "" {
-		if cache.RedisIsExists(key) && cache.RedisGet(key) == "off" {
-			msg, err := config.Arknights.SendText(chatId, "云玩家检测功能已关闭！")
-			if err != nil {
-				return err
-			}
-			messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-			return nil
-		}
+	tip := func(text string) error {
+		return notice.Send(c, notice.Notice{Text: text, NoReply: true, AutoClean: true})
 	}
 
+	c.Message.Delete()
+
 	if param == "on" || param == "off" {
-		if config.Arknights.IsAdmin(chatId, userId) {
-			text := ""
-			if param == "on" {
-				cache.RedisSet(key, "on", 0)
-				text = "云玩家检测已开启！"
-			} else if param == "off" {
-				cache.RedisSet(key, "off", 0)
-				text = "云玩家检测已关闭！"
-			}
-			msg, err := config.Arknights.SendText(chatId, text)
-			if err != nil {
-				return err
-			}
-			messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-			return nil
+		if !config.Arknights.IsAdmin(chatId, c.UserID()) {
+			return tip("无使用权限！")
 		}
-		msg, err := config.Arknights.SendText(chatId, "无使用权限！")
-		if err != nil {
-			return err
+		cache.RedisSet(key, param, 0)
+		if param == "on" {
+			return tip("云玩家检测已开启！")
 		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+		return tip("云玩家检测已关闭！")
+	}
+	if cache.RedisGet(key) == "off" {
+		return tip("云玩家检测功能已关闭！")
 	}
 
 	_, _ = config.Arknights.SendChatAction(chatId, "typing")
 
-	operatorsPool := search.GetOperators()
-	var randNumMap = make(map[int64]struct{})
-	var options []model.Operator
-	for i := 0; i < 6; i++ {
-		var operatorIndex int64
-		for { // 抽到重复索引则重新抽取
-			r, _ := rand.Int(rand.Reader, big.NewInt(int64(len(operatorsPool))))
-			if _, has := randNumMap[r.Int64()]; !has {
-				operatorIndex = r.Int64()
-				randNumMap[operatorIndex] = struct{}{}
-				break
-			}
-		}
-		operator := operatorsPool[operatorIndex]
-		operatorName := operator.Name
-		skins := operator.Skins
-		rsk, _ := rand.Int(rand.Reader, big.NewInt(int64(len(skins))))
-		painting := skins[rsk.Int64()].Url
-		if param == "h" || param == "ex" {
-			painting = skins[0].Url
-		}
-		if painting != "" {
-			options = append(options, model.Operator{
-				Name:     operatorName,
-				ThumbURL: painting,
-			})
-		} else {
-			i--
-		}
+	options := search.RandomOperators(quizOptions)
+	if len(options) < quizOptions {
+		return tip("干员数据不足，请稍后再试。")
 	}
-
-	r, _ := rand.Int(rand.Reader, big.NewInt(int64(len(options))))
-	correct := options[r.Int64()]
+	answer := rand.IntN(len(options))
+	correct := options[answer]
+	// 困难模式使用默认立绘，其他模式随机皮肤
+	painting := correct.Skins[0].Url
+	if skin := correct.Skins[rand.IntN(len(correct.Skins))].Url; skin != "" && param != "h" && param != "ex" {
+		painting = skin
+	}
 
 	pollText := "请选择上图干员的正确名字"
 
@@ -106,14 +66,14 @@ func QuizHandle(update tgbotapi.Update) error {
 		var pic []byte
 		switch param {
 		case "h":
-			pic = media.ImgConvert(correct.ThumbURL)
+			pic = media.ImgConvert(painting)
 		case "ex":
-			pic = media.CutImg(correct.ThumbURL)
+			pic = media.CutImg(painting)
 		default:
-			pic = media.GetImg(correct.ThumbURL)
+			pic = media.GetImg(painting)
 		}
 		if len(pic) == 0 {
-			return nil
+			return tip("获取立绘失败，请稍后再试。")
 		}
 		pollMedia = &tgbotapi.InputPollMedia{
 			Value: tgbotapi.NewInputMediaPhoto(tgbotapi.FileBytes{Bytes: pic}),
@@ -123,7 +83,8 @@ func QuizHandle(update tgbotapi.Update) error {
 		var voiceList []string
 		resp, err := httpx.Open(viper.GetString("api.wiki") + correct.Name + "/语音记录")
 		if err != nil {
-			return err
+			log.Println("获取语音记录失败:", correct.Name, err)
+			return tip("获取语音失败，请稍后再试。")
 		}
 		defer resp.Body.Close()
 		doc, err := goquery.NewDocumentFromReader(resp.Body)
@@ -144,13 +105,16 @@ func QuizHandle(update tgbotapi.Update) error {
 			voiceIndex, _ := selection.Attr("data-voice-index")
 			voiceList = append(voiceList, voiceIndex)
 		})
-		vr, _ := rand.Int(rand.Reader, big.NewInt(int64(len(voiceList))))
-		voiceUrl := tgbotapi.FileURL(viper.GetString("api.voice_data") + voiceType + voiceKey + "/cn_" + fmt.Sprintf("%03s", voiceList[vr.Int64()]) + ".mp3")
+		if len(voiceList) == 0 {
+			log.Println("没有语音记录:", correct.Name)
+			return tip("获取语音失败，请稍后再试。")
+		}
+		voiceUrl := tgbotapi.FileURL(viper.GetString("api.voice_data") + voiceType + voiceKey + "/cn_" + fmt.Sprintf("%03s", voiceList[rand.IntN(len(voiceList))]) + ".mp3")
 		sendVoice := tgbotapi.NewVoice(chatId, voiceUrl)
 		v, err := config.Arknights.Send(sendVoice)
 		if err != nil {
 			log.Printf("发送语音失败：%s，原因：%s", voiceUrl, err.Error())
-			return nil
+			return tip("获取语音失败，请稍后再试。")
 		}
 		messagecleaner.AddDelQueue(chatId, v.MessageID, 300)
 		pollText = "听语音选择干员的正确名字"
@@ -158,7 +122,7 @@ func QuizHandle(update tgbotapi.Update) error {
 	poll := tgbotapi.NewPoll(chatId, pollText)
 	poll.IsAnonymous = false
 	poll.Type = "quiz"
-	poll.CorrectOptionID = r.Int64()
+	poll.CorrectOptionID = int64(answer)
 	poll.Media = pollMedia
 	var pollOptions []string
 	for _, v := range options {

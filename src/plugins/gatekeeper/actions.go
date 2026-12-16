@@ -3,7 +3,6 @@ package gatekeeper
 import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/messagecleaner"
-	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"errors"
 	"fmt"
@@ -49,8 +48,8 @@ func isRejected(err error) bool {
 
 // sendWelcome 发送新人入群提醒
 func sendWelcome(chat *tgbotapi.Chat, user *tgbotapi.User) error {
-	var joined model.GroupJoined
-	if err := repo.GetJoinedByChatId(chat.ID).Scan(&joined).Error; err != nil {
+	joined, err := repo.GetGroup(chat.ID)
+	if err != nil {
 		log.Println("查询群设置失败:", err)
 	}
 	text := func(welcome string) string {
