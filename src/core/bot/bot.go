@@ -103,5 +103,7 @@ func Serve() {
 	b.NewOwnerCommandProcessor("sign_all", async(sign.SignAllHandle))
 	b.NewOwnerCommandProcessor("clear", async(system.ClearHandle))
 	b.NewOwnerCommandProcessor("kill", asyncControl(system.KillHandle))
+	// 继续重启前没有完成的入群验证
+	gatekeeper.Restore()
 	b.Run()
 }

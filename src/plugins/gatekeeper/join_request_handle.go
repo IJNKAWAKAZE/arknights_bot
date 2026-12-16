@@ -8,7 +8,9 @@ import (
 
 func JoinRequestHandle(update tgbotapi.Update) error {
 	var joined model.GroupJoined
-	repo.GetJoinedByChatId(update.ChatJoinRequest.Chat.ID).Scan(&joined)
+	if err := repo.GetJoinedByChatId(update.ChatJoinRequest.Chat.ID).Scan(&joined).Error; err != nil {
+		return err
+	}
 	if joined.RequestMode == 0 { // 不使用此验证
 		return nil
 	}

@@ -3,15 +3,10 @@ package gatekeeper
 import (
 	"arknights_bot/config"
 	"arknights_bot/utils/media"
-	"arknights_bot/utils/model"
-	"arknights_bot/utils/search"
-	"crypto/rand"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"log"
-	"math/big"
 	"runtime/debug"
-	"time"
 )
 
 func VerifyRequestMember(update tgbotapi.Update) {
@@ -21,11 +16,11 @@ func VerifyRequestMember(update tgbotapi.Update) {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("入群验证协程异常：%v\n%s", r, debug.Stack())
-			verifySet.checkExistAndRemove(userId, chatId)
+			verifySet.take(chatId, userId)
 			config.Arknights.DeclineChatJoinRequest(chatId, userId)
 		}
 	}()
-	if verifySet.checkExist(userId, chatId) {
+	if verifySet.has(chatId, userId) {
 		return
 	}
 	// 昵称广告词检查
@@ -44,83 +39,35 @@ func VerifyRequestMember(update tgbotapi.Update) {
 		return
 	}
 	// 抽取验证信息
-	operatorsPool := search.GetOperators()
-	if len(operatorsPool) < 12 { // 不足 12 个干员时去重循环会无限空转，直接放弃本次验证
+	options, correct, ok := question()
+	if !ok {
 		log.Printf("入群验证：干员数据不足，拒绝用户 %d 加入群 %d", userId, chatId)
 		config.Arknights.DeclineChatJoinRequest(chatId, userId)
 		return
 	}
-	var randNumMap = make(map[int64]struct{})
-	var options []model.Operator
-	for i := 0; i < 12; i++ { // 随机抽取 12 个干员
-		var operatorIndex int64
-		for { // 抽到重复索引则重新抽取
-			r, _ := rand.Int(rand.Reader, big.NewInt(int64(len(operatorsPool))))
-			if _, has := randNumMap[r.Int64()]; !has {
-				operatorIndex = r.Int64()
-				randNumMap[operatorIndex] = struct{}{}
-				break
-			}
-		}
-		operator := operatorsPool[operatorIndex]
-		operatorName := operator.Name
-		if len(operator.Skins) == 0 {
-			i--
-			continue
-		}
-		painting := operator.Skins[0].Url
-		if painting != "" {
-			options = append(options, model.Operator{
-				Name:     operatorName,
-				ThumbURL: painting,
-			})
-		} else {
-			i--
-		}
-	}
+	p := verifySet.add(pending{ChatID: chatId, UserID: userId, Name: name, Answer: correct.Name, Request: true})
 
-	if len(options) < 2 {
-		log.Printf("入群验证：可用干员不足，拒绝用户 %d 加入群 %d", userId, chatId)
-		verifySet.checkExistAndRemove(userId, chatId)
-		config.Arknights.DeclineChatJoinRequest(chatId, userId)
-		return
-	}
-	r, _ := rand.Int(rand.Reader, big.NewInt(int64(len(options)-1)))
-	correct := options[r.Int64()+1]
-	verifySet.add(userId, chatId, correct.Name)
-
-	var buttons [][]tgbotapi.InlineKeyboardButton
-	for i := 0; i < len(options); i += 2 {
-		buttons = append(buttons, tgbotapi.NewInlineKeyboardRow(
-			tgbotapi.NewInlineKeyboardButtonData(options[i].Name, fmt.Sprintf("request,%d,%d,%s", userId, chatId, options[i].Name)),
-			tgbotapi.NewInlineKeyboardButtonData(options[i+1].Name, fmt.Sprintf("request,%d,%d,%s", userId, chatId, options[i+1].Name)),
-		))
-	}
-	inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
-		buttons...,
-	)
-	sendPhoto := tgbotapi.NewPhoto(userId, tgbotapi.FileBytes{Bytes: media.GetImg(correct.ThumbURL)})
-	sendPhoto.ReplyMarkup = inlineKeyboardMarkup
+	buttons := optionButtons(options, func(name string) string {
+		return fmt.Sprintf("request,%d,%d,%s", userId, chatId, name)
+	})
+	sendPhoto := tgbotapi.NewPhoto(userId, tgbotapi.FileBytes{Bytes: media.GetImg(correct.Skins[0].Url)})
+	sendPhoto.ReplyMarkup = tgbotapi.NewInlineKeyboardMarkup(buttons...)
 	sendPhoto.Caption = "请选择上图干员的正确名字"
 	photo, err := config.Arknights.Send(sendPhoto)
 	if err != nil {
-		log.Printf("发送验证图片失败，拒绝入群申请。用户：%d，群：%d，图片：%s，原因：%s", userId, chatId, correct.ThumbURL, err.Error())
+		log.Printf("发送验证图片失败，拒绝入群申请。用户：%d，群：%d，图片：%s，原因：%s", userId, chatId, correct.Skins[0].Url, err.Error())
 		config.Arknights.DeclineChatJoinRequest(chatId, userId)
-		verifySet.checkExistAndRemove(userId, chatId)
+		verifySet.takeIf(chatId, userId, p.ID)
 		return
 	}
-	verificationTasks.schedule(time.Minute, func() { requestVerify(chatId, userId, photo.MessageID, name) })
+	verifySet.setPhoto(p, photo.MessageID)
+	startTimer(p)
 }
 
-func requestVerify(chatId int64, userId int64, messageId int64, name string) {
-
-	if has, _ := verifySet.checkExistAndRemove(userId, chatId); !has {
-		return
-	}
-	log.Printf("入群验证：拒绝用户 %d 加入群 %d，原因：验证超时", userId, chatId)
-	auditJoin(chatId, userId, name, "拒绝", "验证超时")
-	config.Arknights.DeclineChatJoinRequest(chatId, userId)
-	// 删除入群验证消息
-	delMsg := tgbotapi.NewDeleteMessage(userId, messageId)
-	config.Arknights.Send(delMsg)
+// requestExpired 拒绝超时未作答的入群申请
+func requestExpired(p pending) {
+	log.Printf("入群验证：拒绝用户 %d 加入群 %d，原因：验证超时", p.UserID, p.ChatID)
+	auditJoin(p.ChatID, p.UserID, p.Name, "拒绝", "验证超时")
+	config.Arknights.DeclineChatJoinRequest(p.ChatID, p.UserID)
+	deleteMessage(p.UserID, p.PhotoMessageID)
 }

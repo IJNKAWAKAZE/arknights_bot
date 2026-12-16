@@ -2,10 +2,6 @@ package gatekeeper
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
-	"arknights_bot/utils/model"
-	"arknights_bot/utils/repo"
-	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"strconv"
 	"strings"
@@ -30,14 +26,18 @@ func CallBackData(callBack tgbotapi.Update) error {
 			callbackQuery.Answer(true, "无使用权限！")
 			return nil
 		}
-		if has, _ := verifySet.checkExistAndRemove(userId, chatId); has {
+		if p, ok := verifySet.take(chatId, userId); ok {
 			if d[2] == "PASS" {
-				err := pass(chatId, userId, callbackQuery, true)
-				return err
+				auditJoin(chatId, userId, p.Name, "管理员放行", "管理员手动放行，操作人："+callbackQuery.From.FullName())
+				callbackQuery.Answer(false, "")
+				return pass(chatId, userId, callbackQuery)
 			}
 
 			if d[2] == "BAN" {
-				ban(chatId, userId, callbackQuery, joinMessageId)
+				auditJoin(chatId, userId, p.Name, "封禁", "管理员手动封禁，操作人："+callbackQuery.From.FullName())
+				config.Arknights.BanChatMember(chatId, userId)
+				callbackQuery.Delete()
+				deleteMessage(chatId, joinMessageId)
 			}
 		}
 
@@ -49,60 +49,29 @@ func CallBackData(callBack tgbotapi.Update) error {
 		callbackQuery.Answer(true, "这不是你的验证！")
 		return nil
 	}
-	if has, correct := verifySet.checkExistAndRemove(userId, chatId); has {
-		if d[2] != correct {
+	if p, ok := verifySet.take(chatId, userId); ok {
+		if d[2] != p.Answer {
 			callbackQuery.Answer(true, "验证未通过，请一分钟后再试！")
 			auditJoin(chatId, userId, callbackQuery.From.FullName(), "拒绝", "人工模式验证答错")
-			ban(chatId, userId, callbackQuery, joinMessageId)
-			unban(chatId, userId)
+			kick(chatId, userId)
+			callbackQuery.Delete()
+			deleteMessage(chatId, joinMessageId)
 			return nil
 		}
 
 		callbackQuery.Answer(true, "验证通过！")
-		err := pass(chatId, userId, callbackQuery, false)
-		return err
-	}
-	return nil
-}
-
-func pass(chatId int64, userId int64, callbackQuery *tgbotapi.CallbackQuery, adminPass bool) error {
-	config.Arknights.RestrictChatMember(chatId, userId, tgbotapi.AllPermissions)
-	callbackQuery.Delete()
-
-	if adminPass {
-		auditJoin(chatId, userId, callbackQuery.From.FullName(), "管理员放行", "管理员手动放行")
-	} else {
 		auditJoin(chatId, userId, callbackQuery.From.FullName(), "验证通过", "人工模式验证答对")
-	}
-	if !adminPass {
-		var joined model.GroupJoined
-		repo.GetJoinedByChatId(chatId).Scan(&joined)
-		// 新人入群提醒
-		var welcome string
-		if joined.Welcome != "" {
-			welcome = "，" + joined.Welcome
-		}
-		text := fmt.Sprintf("欢迎[%s](tg://user?id=%d)%s\n", tgbotapi.EscapeText(tgbotapi.ModeMarkdownV2, callbackQuery.From.FullName()), callbackQuery.From.ID, welcome)
-		if joined.Reg != -1 {
-			if callbackQuery.Message.Chat.UserName != "" {
-				text += fmt.Sprintf("建议阅读群公约：[点击阅读](https://t.me/%s/%d)", callbackQuery.Message.Chat.UserName, joined.Reg)
-			} else {
-				text += fmt.Sprintf("建议阅读群公约：[点击阅读](https://t.me/c/%s/%d)", strings.ReplaceAll(strconv.FormatInt(callbackQuery.Message.Chat.ID, 10), "-100", ""), joined.Reg)
-			}
-		}
-		msg, err := config.Arknights.SendMarkdownV2(chatId, text)
-		if err != nil {
+		if err := pass(chatId, userId, callbackQuery); err != nil {
 			return err
 		}
-		messagecleaner.AddDelQueue(chatId, msg.MessageID, 3600)
-
+		return sendWelcome(callbackQuery.Message.Chat, callbackQuery.From)
 	}
 	return nil
 }
 
-func ban(chatId int64, userId int64, callbackQuery *tgbotapi.CallbackQuery, joinMessageId int64) {
-	config.Arknights.BanChatMember(chatId, userId)
+// pass 恢复发言权限并删除题目
+func pass(chatId, userId int64, callbackQuery *tgbotapi.CallbackQuery) error {
+	_, err := config.Arknights.RestrictChatMember(chatId, userId, tgbotapi.AllPermissions)
 	callbackQuery.Delete()
-	delJoinMessage := tgbotapi.NewDeleteMessage(chatId, joinMessageId)
-	config.Arknights.Send(delJoinMessage)
+	return err
 }

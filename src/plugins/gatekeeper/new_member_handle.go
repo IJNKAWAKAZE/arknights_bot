@@ -12,7 +12,9 @@ import (
 func NewMemberHandle(update tgbotapi.Update) error {
 	message := update.Message
 	var joined model.GroupJoined
-	repo.GetJoinedByChatId(message.Chat.ID).Scan(&joined)
+	if err := repo.GetJoinedByChatId(message.Chat.ID).Scan(&joined).Error; err != nil {
+		log.Println("查询群设置失败，按普通入群处理:", err)
+	}
 	if joined.RequestMode == 1 { // 不使用此验证
 		// 入群审计：审批模式下进群，应来自通过入群验证后的批准
 		for _, member := range message.NewChatMembers {
@@ -27,7 +29,6 @@ func NewMemberHandle(update tgbotapi.Update) error {
 		chatId := message.Chat.ID
 		userId := member.ID
 		if member.ID == message.From.ID { // 自己加入群组
-			verifySet.add(userId, chatId, "")
 			auditJoin(chatId, userId, member.FullName(), "自行进群", "进入人工验证流程")
 			// 昵称广告词检查
 			if hasAdWord(member.FullName()) {
@@ -35,7 +36,6 @@ func NewMemberHandle(update tgbotapi.Update) error {
 				auditJoin(chatId, userId, member.FullName(), "踢出", "昵称含广告词")
 				message.Delete()
 				config.Arknights.BanChatMember(chatId, userId)
-				verifySet.checkExistAndRemove(userId, chatId)
 				return nil
 			}
 			chat, err := config.Arknights.GetChatInfo(member.ID)
@@ -46,7 +46,6 @@ func NewMemberHandle(update tgbotapi.Update) error {
 				auditJoin(chatId, userId, member.FullName(), "踢出", "bio 含广告词")
 				message.Delete()
 				config.Arknights.BanChatMember(chatId, userId)
-				verifySet.checkExistAndRemove(userId, chatId)
 				return nil
 			}
 			VerifyMember(message)
