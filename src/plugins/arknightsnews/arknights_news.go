@@ -1,15 +1,10 @@
 package arknightsnews
 
 import (
-	"arknights_bot/config"
-	"arknights_bot/utils/cache"
 	"arknights_bot/utils/httpx"
-	mediautil "arknights_bot/utils/media"
-	"arknights_bot/utils/repo"
 	"bytes"
 	"encoding/json"
 	"fmt"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"github.com/spf13/viper"
 	"github.com/tidwall/gjson"
 	ffmpeg "github.com/u2takey/ffmpeg-go"
@@ -18,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 )
 
 type Payload struct {
@@ -30,82 +26,8 @@ type Pic struct {
 	Width  int64  `json:"width"`
 }
 
-func BilibiliNews() {
-	text, pics := ParseBilibiliDynamic()
-	if len(text) == 0 {
-		return
-	}
-	if strings.Contains(text, "详情请点击抽奖查看") {
-		return
-	}
-	groups := repo.GetNewsGroups()
-	if pics == nil {
-		for _, group := range groups {
-			config.Arknights.SendText(group, text)
-		}
-		return
-	}
-	if len([]rune(text)) > 1000 {
-		text = string([]rune(text)[:1000]) + "......"
-	}
-
-	if len(pics) == 1 {
-		for _, group := range groups {
-			if pics[0].Height > pics[0].Width*3 {
-				sendDocument := tgbotapi.NewDocument(group, tgbotapi.FileBytes{Bytes: mediautil.GetImg(pics[0].Url), Name: pics[0].Url})
-				sendDocument.Caption = text
-				config.Arknights.Send(sendDocument)
-			} else {
-				sendPhoto := tgbotapi.NewPhoto(group, tgbotapi.FileBytes{Bytes: mediautil.GetImg(pics[0].Url)})
-				sendPhoto.Caption = text
-				config.Arknights.Send(sendPhoto)
-			}
-		}
-		return
-	}
-	var mediaGroup tgbotapi.MediaGroupConfig
-	var media []interface{}
-	d := false
-	for _, p := range pics {
-		if p.Height > p.Width*3 {
-			d = true
-		}
-	}
-
-	for i, pic := range pics {
-		if d {
-			var inputDocument tgbotapi.InputMediaDocument
-			inputDocument.Media = tgbotapi.FileBytes{Bytes: mediautil.GetImg(pic.Url), Name: pic.Url}
-			inputDocument.Type = "document"
-			if i == len(pics)-1 {
-				inputDocument.Caption = text
-			}
-			media = append(media, inputDocument)
-		} else {
-			if strings.HasSuffix(pic.Url, ".gif") {
-				var inputVideo tgbotapi.InputMediaVideo
-				inputVideo.Media = tgbotapi.FileBytes{Bytes: convert2Video(pic.Url, i)}
-				inputVideo.Type = "video"
-				media = append(media, inputVideo)
-				continue
-			}
-			var inputPhoto tgbotapi.InputMediaPhoto
-			inputPhoto.Media = tgbotapi.FileBytes{Bytes: mediautil.GetImg(pic.Url)}
-			inputPhoto.Type = "photo"
-			if i == 0 {
-				inputPhoto.Caption = text
-			}
-			media = append(media, inputPhoto)
-		}
-	}
-	mediaGroup.Media = media
-	for _, group := range groups {
-		mediaGroup.ChatID = group
-		config.Arknights.SendMediaGroup(mediaGroup)
-	}
-}
-
-func convert2Video(url string, i int) []byte {
+// convert2Video 把 GIF 转成视频
+func convert2Video(url string) []byte {
 	res, err := httpx.Open(url)
 	if err != nil {
 		log.Println("下载动态视频失败:", err)
@@ -142,84 +64,81 @@ func convert2Video(url string, i int) []byte {
 	}
 	return data
 }
-func ParseBilibiliDynamic() (string, []Pic) {
-	var text string
-	var pics []Pic
+
+// Dynamic 是一条B站动态
+type Dynamic struct {
+	ID   string
+	Time time.Time
+	Text string
+	Pics []Pic
+}
+
+func (d Dynamic) link() string { return "https://t.bilibili.com/" + d.ID }
+
+// fetchDynamics 获取最近的动态，按发布时间从新到旧，不含置顶
+func fetchDynamics() ([]Dynamic, error) {
 	b3, b4, err := generateBuvid()
 	if err != nil {
-		return text, pics
+		return nil, err
 	}
-	err = registerBuvid(b3, b4)
+	if err := registerBuvid(b3, b4); err != nil {
+		return nil, err
+	}
+	body, err := requestBili("GET", fmt.Sprintf("buvid3=%s; buvid4=%s", b3, b4), viper.GetString("api.bilibili_dynamic"), nil)
 	if err != nil {
-		return text, pics
+		return nil, err
 	}
-	url := viper.GetString("api.bilibili_dynamic")
-	resBody, err := requestBili("GET", fmt.Sprintf("buvid3=%s; buvid4=%s", b3, b4), url, nil)
-	if err != nil {
-		return text, pics
+	result := gjson.ParseBytes(body)
+	if code := result.Get("code").Int(); code != 0 {
+		return nil, fmt.Errorf("B站接口返回 %d: %s", code, result.Get("message").String())
 	}
-	result := gjson.ParseBytes(resBody)
-	items := result.Get("data.items").Array()
-	for _, item := range items {
-		top := item.Get("modules.module_tag.text").String()
-		if top != "置顶" {
-			dynamicType := item.Get("type").String()
-			id := item.Get("id_str").String()
-			link := "https://t.bilibili.com/" + id
-			//publishTime := time.Unix(item.Get("modules.module_author.pub_ts").Int(), 0).Format("2006-01-02 15:04:05")
-			if dynamicType == "DYNAMIC_TYPE_DRAW" {
-				for _, pic := range item.Get("modules.module_dynamic.major.opus.pics").Array() {
-					var p Pic
-					p.Url = pic.Get("url").String()
-					p.Height = pic.Get("height").Int()
-					p.Width = pic.Get("width").Int()
-					pics = append(pics, p)
-				}
-				text = item.Get("modules.module_dynamic.major.opus.summary.text").String()
-			}
-			if dynamicType == "DYNAMIC_TYPE_WORD" {
-				text = item.Get("modules.module_dynamic.major.opus.summary.text").String()
-			}
-			if dynamicType == "DYNAMIC_TYPE_AV" {
-				title := item.Get("modules.module_dynamic.major.archive.title").String() + "\n\n"
-				desc := item.Get("modules.module_dynamic.major.archive.desc").String()
-				cover := item.Get("modules.module_dynamic.major.archive.cover").String()
-				vUrl := "https:" + item.Get("modules.module_dynamic.major.archive.jump_url").String()
-				text = title + desc + "\n视频链接：" + vUrl
-				var p Pic
-				p.Url = cover
-				pics = append(pics, p)
-			}
-			if dynamicType == "DYNAMIC_TYPE_FORWARD" {
-				desc := item.Get("modules.module_dynamic.desc.text").String()
-				for _, pic := range item.Get("orig.modules.module_dynamic.major.opus.pics").Array() {
-					var p Pic
-					p.Url = pic.Get("url").String()
-					p.Height = pic.Get("height").Int()
-					p.Width = pic.Get("width").Int()
-					pics = append(pics, p)
-				}
-				text = desc + "\n\n" + item.Get("orig.modules.module_dynamic.major.opus.summary.text").String()
-			}
-			if dynamicType == "DYNAMIC_TYPE_ARTICLE" {
-				summary := item.Get("modules.module_dynamic.major.opus.summary.text").String()
-				for _, pic := range item.Get("modules.module_dynamic.major.opus.pics").Array() {
-					var p Pic
-					p.Url = pic.Get("url").String()
-					p.Height = pic.Get("height").Int()
-					p.Width = pic.Get("width").Int()
-					pics = append(pics, p)
-				}
-				text = strings.ReplaceAll(summary, "[图片]", "") + "\n\n专栏地址：https:" + item.Get("modules.module_dynamic.major.opus.jump_url").String()
-			}
-			if cache.RedisSetIsExists("tg_arknights", link) {
-				return "", nil
-			}
-			cache.RedisAddSet("tg_arknights", link)
-			break
+	return parseDynamics(result), nil
+}
+
+func parseDynamics(result gjson.Result) []Dynamic {
+	var list []Dynamic
+	for _, item := range result.Get("data.items").Array() {
+		if item.Get("modules.module_tag.text").String() == "置顶" {
+			continue
 		}
+		d := Dynamic{ID: item.Get("id_str").String()}
+		if d.ID == "" {
+			continue
+		}
+		if ts := item.Get("modules.module_author.pub_ts").Int(); ts > 0 {
+			d.Time = time.Unix(ts, 0)
+		}
+		major := item.Get("modules.module_dynamic.major")
+		switch item.Get("type").String() {
+		case "DYNAMIC_TYPE_DRAW":
+			d.Text = major.Get("opus.summary.text").String()
+			d.Pics = parsePics(major)
+		case "DYNAMIC_TYPE_WORD":
+			d.Text = major.Get("opus.summary.text").String()
+		case "DYNAMIC_TYPE_AV":
+			d.Text = major.Get("archive.title").String() + "\n\n" + major.Get("archive.desc").String() +
+				"\n视频链接：https:" + major.Get("archive.jump_url").String()
+			d.Pics = []Pic{{Url: major.Get("archive.cover").String()}}
+		case "DYNAMIC_TYPE_FORWARD":
+			orig := item.Get("orig.modules.module_dynamic.major")
+			d.Text = item.Get("modules.module_dynamic.desc.text").String() + "\n\n" + orig.Get("opus.summary.text").String()
+			d.Pics = parsePics(orig)
+		case "DYNAMIC_TYPE_ARTICLE":
+			d.Text = strings.ReplaceAll(major.Get("opus.summary.text").String(), "[图片]", "") +
+				"\n\n专栏地址：https:" + major.Get("opus.jump_url").String()
+			d.Pics = parsePics(major)
+		}
+		list = append(list, d)
 	}
-	return text, pics
+	return list
+}
+
+func parsePics(major gjson.Result) []Pic {
+	var pics []Pic
+	for _, pic := range major.Get("opus.pics").Array() {
+		pics = append(pics, Pic{Url: pic.Get("url").String(), Height: pic.Get("height").Int(), Width: pic.Get("width").Int()})
+	}
+	return pics
 }
 
 func generateBuvid() (string, string, error) {
