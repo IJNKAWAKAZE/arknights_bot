@@ -65,7 +65,7 @@ func Serve() {
 	b.NewCommandProcessor("ping", async(system.PingHandle))
 	b.Group(Async).Command("tag", system.TagHandle)
 	b.Group(Async).Command("sign", sign.SignHandle)
-	b.NewCommandProcessor("ap", async(apremind.ApHandle))
+	b.Group(Async).Command("ap", apremind.ApHandle)
 	b.Group(Async).Command("state", player.StateHandle)
 	b.Group(Async).Command("box", player.BoxHandle)
 	b.Group(Async).Command("box_detail", player.BoxDetailHandle)

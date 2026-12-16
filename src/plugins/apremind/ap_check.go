@@ -1,6 +1,7 @@
 package apremind
 
 import (
+	"arknights_bot/utils/model"
 	"container/heap"
 	"context"
 	"errors"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	"arknights_bot/config"
-	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/cache"
 	"arknights_bot/utils/repo"
@@ -89,12 +89,11 @@ func InitApRemind() {
 	heap.Init(&scheduler.queue)
 
 	// Pre-load all users with AP remind enabled into the queue.
-	var users []UserApRemind
-	res := repo.GetApRemindUsers().Scan(&users)
-	if res.Error != nil {
-		log.Println("加载理智提醒用户失败:", res.Error)
+	users, err := repo.GetApRemindUsers()
+	if err != nil {
+		log.Println("加载理智提醒用户失败:", err)
 	}
-	if res.RowsAffected > 0 {
+	if len(users) > 0 {
 		log.Println("初始化理智提醒调度器...")
 		for _, user := range users {
 			item := &ApCheckItem{
@@ -241,21 +240,20 @@ var getPlayerInfo = skland.GetPlayerInfo
 // checkUser 检查用户的所有角色，返回多久后再检查。用户已关闭提醒时 ok 为 false。
 // 设置、角色和凭据每次都从数据库读取，重设 token、解绑后下一次检查就会生效。
 func (s *apScheduler) checkUser(userNumber int64) (next time.Duration, ok bool) {
-	var user UserApRemind
-	res := repo.GetApRemindByUserId(userNumber).Scan(&user)
-	if res.Error != nil {
-		log.Println("理智提醒：查询设置失败:", res.Error)
+	user, enabled, err := repo.GetApRemind(userNumber)
+	if err != nil {
+		log.Println("理智提醒：查询设置失败:", err)
 		return retryDelay, true
 	}
-	if res.RowsAffected == 0 {
+	if !enabled {
 		return 0, false
 	}
 	threshold := user.ApThreshold
 	if threshold == 0 {
 		threshold = defaultApThreshold
 	}
-	var players []account.UserPlayer
-	if err := repo.GetPlayersByUserId(userNumber).Scan(&players).Error; err != nil {
+	players, err := repo.GetPlayersByUserId(userNumber)
+	if err != nil {
 		log.Println("理智提醒：查询角色失败:", err)
 		return retryDelay, true
 	}
@@ -284,13 +282,12 @@ func (s *apScheduler) checkUser(userNumber int64) (next time.Duration, ok bool) 
 }
 
 // checkPlayer 检查一个角色，达到阈值时提醒一次，返回多久后再检查
-func checkPlayer(userNumber int64, player account.UserPlayer, threshold int) (time.Duration, error) {
-	var ua account.UserAccount
-	res := repo.GetAccountByUid(userNumber, player.Uid).Scan(&ua)
-	if res.Error != nil {
-		return 0, res.Error
+func checkPlayer(userNumber int64, player model.UserPlayer, threshold int) (time.Duration, error) {
+	ua, found, err := repo.GetAccountByUid(userNumber, player.Uid)
+	if err != nil {
+		return 0, err
 	}
-	if res.RowsAffected == 0 {
+	if !found {
 		return 0, errors.New("没有对应的账号")
 	}
 	var ska skland.Account

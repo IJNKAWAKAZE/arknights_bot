@@ -1,7 +1,6 @@
 package player
 
 import (
-	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/httpx"
 	"arknights_bot/utils/repo"
@@ -84,8 +83,8 @@ func loadCard(q *query) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var userPlayer account.UserPlayer
-	if err := checkDB(repo.GetPlayerByUserId(q.Account.UserNumber, q.UID).Scan(&userPlayer)); err != nil {
+	userPlayer, _, err := repo.GetPlayerByUserId(q.Account.UserNumber, q.UID)
+	if err := checkDB(err); err != nil {
 		return nil, err
 	}
 	playerCard.ServerName = userPlayer.ServerName

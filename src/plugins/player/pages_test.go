@@ -134,7 +134,7 @@ func TestCardPage(t *testing.T) {
 }
 
 func TestGachaExport(t *testing.T) {
-	raw, err := gachaWorkbook([]UserGacha{{PoolName: "池子", CharName: "甲", Rarity: 5, Ts: 1700000000}})
+	raw, err := gachaWorkbook([]model.UserGacha{{PoolName: "池子", CharName: "甲", Rarity: 5, Ts: 1700000000}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,14 +164,14 @@ func TestParams(t *testing.T) {
 func TestGachaPage(t *testing.T) {
 	avatar := func(name string) string { return "/avatar/" + name }
 	// 从新到旧：第 5 抽、第 3 抽出六星
-	records := []UserGacha{
+	records := []model.UserGacha{
 		{PoolName: "池子", CharName: "丙", Rarity: 5, Ts: 5},
 		{PoolName: "池子", CharName: "乙", Rarity: 3, Ts: 4},
 		{PoolName: "池子", CharName: "甲", Rarity: 5, Ts: 3},
 		{PoolName: "池子", CharName: "乙", Rarity: 3, Ts: 2},
 		{PoolName: "池子", CharName: "乙", Rarity: 2, Ts: 1},
 	}
-	g := buildGacha(records, []PoolCount{{"池子", 5}}, "博士", avatar)
+	g := buildGacha(records, []model.PoolCount{{PoolName: "池子", PoolCount: 5}}, "博士", avatar)
 	if g.Total != 5 || g.Star6 != 2 || g.Avg6 != 2.5 || g.BegTime != 1 || g.EndTime != 5 {
 		t.Errorf("gacha: %+v", g)
 	}

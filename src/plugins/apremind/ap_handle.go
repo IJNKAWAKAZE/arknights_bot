@@ -1,183 +1,88 @@
 package apremind
 
 import (
-	"arknights_bot/config"
 	"arknights_bot/plugins/account"
-	"arknights_bot/plugins/messagecleaner"
+	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/cache"
 	"arknights_bot/utils/repo"
 	"fmt"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	gonanoid "github.com/matoous/go-nanoid/v2"
-	"github.com/spf13/viper"
 	"strconv"
 	"strings"
+
+	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
 
 // ApHandle 理智提醒
-func ApHandle(update tgbotapi.Update) error {
-	param := update.Message.CommandArguments()
-	chatId := update.Message.Chat.ID
-	userId := update.Message.From.ID
-	messageId := update.Message.MessageID
-
-	var userAccount account.UserAccount
-
-	res := repo.GetAccountByUserId(userId).Scan(&userAccount)
-	if err := repo.CheckDB(res, chatId); err != nil {
+func ApHandle(c *tgbotapi.Context) error {
+	param := c.Message.CommandArguments()
+	// 已经解绑的用户也要能关闭
+	if param == "off" {
+		return apRemindOff(c)
+	}
+	if _, _, ok, err := account.Bound(c); err != nil || !ok {
 		return err
 	}
-	if res.RowsAffected == 0 {
-		// 未绑定账号
-		msg, err := config.Arknights.SendMarkdownV2(chatId, fmt.Sprintf("未查询到绑定账号，请先进行[绑定](https://t.me/%s)。", viper.GetString("bot.name")), messageId)
-		messagecleaner.AddDelQueue(chatId, messageId, 5)
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-
-	if param == "" {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "请指定理智提醒参数，使用 /help 查看使用说明。")
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-
 	switch param {
+	case "":
+		return notice.Brief(c, "请指定理智提醒参数，使用 /help 查看使用说明。")
 	case "on":
-		// 开启理智提醒
-		apRemindOn(update)
-	case "off":
-		// 关闭理智提醒
-		apRemindOff(update)
-	default:
-		// 尝试解析 thr 参数
-		if strings.HasPrefix(param, "thr ") {
-			thresholdStr := strings.TrimPrefix(param, "thr ")
-			threshold, err := strconv.Atoi(thresholdStr)
-			if err != nil || threshold < 1 || threshold > 100 {
-				msg, err := config.Arknights.ReplyText(chatId, messageId, "理智提醒阈值请输入1-100之间的整数！")
-				if err != nil {
-					return err
-				}
-				messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-				return nil
-			}
-			apSetThreshold(update, threshold)
-		} else {
-			msg, err := config.Arknights.ReplyText(chatId, messageId, "未知的理智提醒参数，请使用 /help 查看使用说明。")
-			if err != nil {
-				return err
-			}
-			messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		}
+		return apRemindOn(c)
 	}
-	return nil
+	value, ok := strings.CutPrefix(param, "thr ")
+	if !ok {
+		return notice.Brief(c, "未知的理智提醒参数，请使用 /help 查看使用说明。")
+	}
+	threshold, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil || threshold < 1 || threshold > 100 {
+		return notice.Brief(c, "理智提醒阈值请输入1-100之间的整数！")
+	}
+	return apSetThreshold(c, threshold)
 }
 
-// 开启理智提醒
-func apRemindOn(update tgbotapi.Update) {
-	message := update.Message
-	userId := message.From.ID
-	chatId := message.Chat.ID
-	messageId := message.MessageID
-
-	var userApRemind UserApRemind
-	res := repo.GetApRemindByUserId(userId).Scan(&userApRemind)
-	if err := repo.CheckDB(res, chatId); err != nil {
-		return
+// apRemindOn 开启理智提醒
+func apRemindOn(c *tgbotapi.Context) error {
+	setting, enabled, err := repo.GetApRemind(c.UserID())
+	if err := repo.Check(err, c.ChatID()); err != nil {
+		return err
 	}
-	if res.RowsAffected > 0 {
-		displayThreshold := userApRemind.ApThreshold
-		if displayThreshold == 0 {
-			displayThreshold = defaultApThreshold
+	if enabled {
+		threshold := setting.ApThreshold
+		if threshold == 0 {
+			threshold = defaultApThreshold
 		}
-		msg, err := config.Arknights.ReplyText(chatId, messageId, fmt.Sprintf("已开启理智提醒！当前阈值 %d%%。", displayThreshold))
-		if err != nil {
-			return
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return
+		return notice.Brief(c, fmt.Sprintf("已开启理智提醒！当前阈值 %d%%。", threshold))
 	}
-
-	id, _ := gonanoid.New(32)
-	userApRemind = UserApRemind{
-		Id:          id,
-		UserName:    message.From.FullName(),
-		UserNumber:  userId,
-		ApThreshold: defaultApThreshold,
-		ApNotified:  0,
+	if err := repo.Check(repo.EnableApRemind(c.Message.From, defaultApThreshold), c.ChatID()); err != nil {
+		return err
 	}
-
-	if err := repo.CheckDB(config.DBEngine.Table("user_ap_remind").Create(&userApRemind), chatId); err != nil {
-		return
-	}
-
-	ScheduleNextApCheck(userId)
-
-	msg, err := config.Arknights.ReplyText(chatId, messageId, fmt.Sprintf("理智提醒已开启！当理智恢复到 %d%% 时将发送通知。", defaultApThreshold))
-	if err != nil {
-		return
-	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
+	ScheduleNextApCheck(c.UserID())
+	return notice.Brief(c, fmt.Sprintf("理智提醒已开启！当理智恢复到 %d%% 时将发送通知。", defaultApThreshold))
 }
 
-// 关闭理智提醒
-func apRemindOff(update tgbotapi.Update) {
-	message := update.Message
-	userId := message.From.ID
-	chatId := message.Chat.ID
-	messageId := message.MessageID
-
-	if err := repo.CheckDB(config.DBEngine.Exec("delete from user_ap_remind where user_number = ?", userId), chatId); err != nil {
-		return
+// apRemindOff 关闭理智提醒
+func apRemindOff(c *tgbotapi.Context) error {
+	if err := repo.Check(repo.DisableApRemind(c.UserID()), c.ChatID()); err != nil {
+		return err
 	}
-	CancelApCheck(userId)
-	cache.RedisDel(notifiedKey(userId))
-
-	msg, err := config.Arknights.ReplyText(chatId, messageId, "理智提醒已关闭！")
-	if err != nil {
-		return
-	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
+	CancelApCheck(c.UserID())
+	cache.RedisDel(notifiedKey(c.UserID()))
+	return notice.Brief(c, "理智提醒已关闭！")
 }
 
-// 设置理智提醒阈值
-func apSetThreshold(update tgbotapi.Update, threshold int) {
-	message := update.Message
-	userId := message.From.ID
-	chatId := message.Chat.ID
-	messageId := message.MessageID
-
-	var userApRemind UserApRemind
-	res := repo.GetApRemindByUserId(userId).Scan(&userApRemind)
-	if err := repo.CheckDB(res, chatId); err != nil {
-		return
+// apSetThreshold 设置理智提醒阈值
+func apSetThreshold(c *tgbotapi.Context, threshold int) error {
+	_, enabled, err := repo.GetApRemind(c.UserID())
+	if err := repo.Check(err, c.ChatID()); err != nil {
+		return err
 	}
-	if res.RowsAffected == 0 {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "请先开启理智提醒！(/ap on)")
-		if err != nil {
-			return
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return
+	if !enabled {
+		return notice.Brief(c, "请先开启理智提醒！(/ap on)")
 	}
-
-	if err := repo.CheckDB(config.DBEngine.Exec("update user_ap_remind set ap_threshold = ? where user_number = ?", threshold, userId), chatId); err != nil {
-		return
+	if err := repo.Check(repo.SetApThreshold(c.UserID(), threshold), c.ChatID()); err != nil {
+		return err
 	}
-
 	// 阈值变了，之前的提醒作废，立即按新阈值检查
-	cache.RedisDel(notifiedKey(userId))
-	ScheduleNextApCheck(userId)
-
-	msg, err := config.Arknights.ReplyText(chatId, messageId, fmt.Sprintf("理智提醒阈值已设置为 %d%%", threshold))
-	if err != nil {
-		return
-	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
+	cache.RedisDel(notifiedKey(c.UserID()))
+	ScheduleNextApCheck(c.UserID())
+	return notice.Brief(c, fmt.Sprintf("理智提醒阈值已设置为 %d%%", threshold))
 }

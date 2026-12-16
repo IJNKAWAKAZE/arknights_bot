@@ -1,6 +1,7 @@
 package player
 
 import (
+	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
@@ -16,8 +17,8 @@ var ExportGachaHandle = command{
 }.handle
 
 func exportGacha(q *query) error {
-	var records []UserGacha
-	if err := checkDB(repo.GetUserGacha(q.Account.UserNumber, q.UID).Scan(&records)); err != nil {
+	records, err := repo.GetUserGacha(q.Account.UserNumber, q.UID)
+	if err := checkDB(err); err != nil {
 		return q.replyLoadError(err)
 	}
 	if len(records) == 0 {
@@ -38,7 +39,7 @@ func exportGacha(q *query) error {
 }
 
 // gachaWorkbook 直接在内存中生成表格，不写临时文件，避免同时导出的用户互相覆盖
-func gachaWorkbook(records []UserGacha) ([]byte, error) {
+func gachaWorkbook(records []model.UserGacha) ([]byte, error) {
 	f := excelize.NewFile()
 	defer f.Close()
 	if err := f.SetSheetRow("Sheet1", "A1", &[]interface{}{"卡池", "干员", "星级", "New", "时间"}); err != nil {

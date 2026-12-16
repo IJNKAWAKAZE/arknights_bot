@@ -2,13 +2,13 @@ package player
 
 import (
 	"arknights_bot/config"
+	"arknights_bot/utils/model"
+	"arknights_bot/utils/repo"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"gorm.io/gorm"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	gonanoid "github.com/matoous/go-nanoid/v2"
 	"github.com/tidwall/sjson"
 	"io"
 	"strconv"
@@ -93,44 +93,43 @@ func parseGachaFile(raw []byte) (ImportGachaData, error) {
 	return data, err
 }
 
-// 在同一事务中导入全部记录，避免十连记录仅写入一部分后失败，
-// 重试时因已有相同时间的记录而跳过剩余数据。
+// addGacha 导入记录，跳过已有相同时间的抽卡
 func addGacha(data ImportGachaData, userNumber int64, uid, name string) error {
-	return config.DBEngine.Transaction(func(tx *gorm.DB) error {
-		for k, d := range data.Data {
-			key, err := strconv.ParseFloat(k, 64)
-			if err != nil {
-				return fmt.Errorf("抽卡时间格式错误: %w", err)
-			}
-			key *= 1000
-			var existing UserGacha
-			res := tx.Raw("select * from user_gacha where user_number = ? and uid = ? and ts = ?", userNumber, uid, key).Scan(&existing)
-			if res.Error != nil {
-				return res.Error
-			}
-			if res.RowsAffected > 0 {
-				continue
-			}
-			for _, c := range d.C {
-				if len(c) < 3 {
-					return fmt.Errorf("抽卡记录字段不完整")
-				}
-				charName, nameOK := c[0].(string)
-				rarity, rarityOK := c[1].(float64)
-				flag, flagOK := c[2].(float64)
-				if !nameOK || !rarityOK || !flagOK {
-					return fmt.Errorf("抽卡记录字段类型错误")
-				}
-				id, err := gonanoid.New(32)
-				if err != nil {
-					return err
-				}
-				record := UserGacha{Id: id, UserName: name, UserNumber: userNumber, Uid: uid, PoolName: d.P, PoolOrder: int(flag), CharName: charName, IsNew: flag == 1, Rarity: int64(rarity), Ts: int64(key)}
-				if err := tx.Table("user_gacha").Create(&record).Error; err != nil {
-					return err
-				}
-			}
+	existing, err := repo.GetGachaTimes(userNumber, uid)
+	if err != nil {
+		return err
+	}
+	records, err := gachaRecords(data, userNumber, uid, name, existing)
+	if err != nil {
+		return err
+	}
+	return repo.AddGacha(records)
+}
+
+// gachaRecords 把导入文件转换成抽卡记录
+func gachaRecords(data ImportGachaData, userNumber int64, uid, name string, existing map[int64]bool) ([]model.UserGacha, error) {
+	var records []model.UserGacha
+	for k, d := range data.Data {
+		seconds, err := strconv.ParseFloat(k, 64)
+		if err != nil {
+			return nil, fmt.Errorf("抽卡时间格式错误: %w", err)
 		}
-		return nil
-	})
+		ts := int64(seconds * 1000)
+		if existing[ts] {
+			continue
+		}
+		for _, c := range d.C {
+			if len(c) < 3 {
+				return nil, fmt.Errorf("抽卡记录字段不完整")
+			}
+			charName, nameOK := c[0].(string)
+			rarity, rarityOK := c[1].(float64)
+			flag, flagOK := c[2].(float64)
+			if !nameOK || !rarityOK || !flagOK {
+				return nil, fmt.Errorf("抽卡记录字段类型错误")
+			}
+			records = append(records, model.UserGacha{UserName: name, UserNumber: userNumber, Uid: uid, PoolName: d.P, PoolOrder: int(flag), CharName: charName, IsNew: flag == 1, Rarity: int64(rarity), Ts: ts})
+		}
+	}
+	return records, nil
 }

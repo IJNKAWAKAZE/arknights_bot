@@ -1,8 +1,6 @@
 package sign
 
 import (
-	"arknights_bot/plugins/account"
-	"arknights_bot/utils/repo"
 	"strconv"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
@@ -28,15 +26,6 @@ func SignPlayer(c *tgbotapi.Context) error {
 		return nil
 	}
 
-	userId := c.UserID()
-	chatId := c.ChatID()
-
-	var userAccount account.UserAccount
-	var player account.UserPlayer
-
-	repo.GetAccountByUid(userId, uid).Scan(&userAccount)
-	repo.GetPlayerByUserId(userId, uid).Scan(&player)
-
 	_ = c.Answer("")
-	return Sign(player, userAccount, chatId)
+	return signByUid(c, uid)
 }

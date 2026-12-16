@@ -2,8 +2,8 @@ package sign
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"context"
 	"errors"
@@ -36,8 +36,8 @@ func RunAutoSign() error {
 	if err := bulkContext.Err(); err != nil {
 		return err
 	}
-	var users []UserSign
-	if err := repo.GetAutoSign().Scan(&users).Error; err != nil {
+	users, err := repo.GetAutoSignUsers()
+	if err != nil {
 		return err
 	}
 	log.Println("开始执行自动签到...")
@@ -71,24 +71,23 @@ func waitSignDelay(ctx context.Context, delay time.Duration) error {
 	}
 }
 
-func signUser(ctx context.Context, user UserSign,
+func signUser(ctx context.Context, user model.UserSign,
 	signPlayer func(string, skland.Account, string) (string, bool, error),
 	notify func(int64, string)) error {
-	var players []account.UserPlayer
-	if err := repo.GetPlayersByUserId(user.UserNumber).Scan(&players).Error; err != nil {
+	players, err := repo.GetPlayersByUserId(user.UserNumber)
+	if err != nil {
 		return err
 	}
 	for _, player := range players {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		var ua account.UserAccount
-		res := repo.GetAccountByUid(user.UserNumber, player.Uid).Scan(&ua)
-		if res.Error != nil {
-			log.Println("查询签到账号失败:", res.Error)
+		ua, found, err := repo.GetAccountByUid(user.UserNumber, player.Uid)
+		if err != nil {
+			log.Println("查询签到账号失败:", err)
 			continue
 		}
-		if res.RowsAffected == 0 {
+		if !found {
 			continue
 		}
 		var ska skland.Account

@@ -3,7 +3,6 @@ package repo
 import (
 	"arknights_bot/config"
 	"fmt"
-	"gorm.io/gorm"
 	"log"
 )
 
@@ -18,6 +17,3 @@ func Check(err error, chatID int64) error {
 	}
 	return fmt.Errorf("数据库操作失败: %w", err)
 }
-
-// CheckDB 同 Check，接受 gorm 的执行结果
-func CheckDB(result *gorm.DB, chatID int64) error { return Check(result.Error, chatID) }

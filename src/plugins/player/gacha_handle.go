@@ -1,16 +1,13 @@
 package player
 
 import (
-	"arknights_bot/config"
-	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"arknights_bot/utils/search"
 	"errors"
 	"fmt"
-	gonanoid "github.com/matoous/go-nanoid/v2"
 	"strconv"
-	"time"
 )
 
 // GachaHandle 抽卡记录
@@ -19,38 +16,22 @@ var GachaHandle = command{
 	run:    page{template: "Gacha.tmpl", scale: 1.5, waitMs: 3000, document: "gacha.jpg"}.show(loadGacha),
 }.handle
 
-type UserGacha struct {
-	Id         string    `json:"id" gorm:"primaryKey"`
-	UserName   string    `json:"userName"`
-	UserNumber int64     `json:"userNumber"`
-	Uid        string    `json:"uid"`
-	PoolName   string    `json:"poolName"`
-	PoolOrder  int       `json:"poolOrder"`
-	CharName   string    `json:"charName"`
-	IsNew      bool      `json:"isNew"`
-	Rarity     int64     `json:"rarity"`
-	Ts         int64     `json:"ts"`
-	CreateTime time.Time `json:"createTime" gorm:"autoCreateTime"`
-	UpdateTime time.Time `json:"updateTime" gorm:"autoUpdateTime"`
-	Remark     string    `json:"remark"`
-}
-
 type GachaLog struct {
-	Name      string      `json:"name"`
-	Total     int         `json:"total"`
-	PoolCount []PoolCount `json:"poolCount"`
-	Star6     int         `json:"star6"`
-	Star5     int         `json:"star5"`
-	Star4     int         `json:"star4"`
-	Star3     int         `json:"star3"`
-	Avg6      float64     `json:"avg6"`
-	Avg5      float64     `json:"avg5"`
-	Avg4      float64     `json:"avg4"`
-	Avg3      float64     `json:"avg3"`
-	Chars     []GachaChar `json:"chars"`
-	Star6Info []Star6Info `json:"Star6Info"`
-	BegTime   int64       `json:"begTime"`
-	EndTime   int64       `json:"endTime"`
+	Name      string            `json:"name"`
+	Total     int               `json:"total"`
+	PoolCount []model.PoolCount `json:"poolCount"`
+	Star6     int               `json:"star6"`
+	Star5     int               `json:"star5"`
+	Star4     int               `json:"star4"`
+	Star3     int               `json:"star3"`
+	Avg6      float64           `json:"avg6"`
+	Avg5      float64           `json:"avg5"`
+	Avg4      float64           `json:"avg4"`
+	Avg3      float64           `json:"avg3"`
+	Chars     []GachaChar       `json:"chars"`
+	Star6Info []Star6Info       `json:"Star6Info"`
+	BegTime   int64             `json:"begTime"`
+	EndTime   int64             `json:"endTime"`
 }
 
 type GachaChar struct {
@@ -71,29 +52,24 @@ type Star6Info struct {
 	PoolOrder int    `json:"poolOrder"`
 }
 
-type PoolCount struct {
-	PoolName  string `json:"poolName"`
-	PoolCount int    `json:"count"`
-}
-
 func loadGacha(q *query) (any, error) {
 	if err := syncGacha(q); err != nil {
 		return nil, err
 	}
 	userId := q.Account.UserNumber
-	var records []UserGacha
-	if err := checkDB(repo.GetUserGacha(userId, q.UID).Scan(&records)); err != nil {
+	records, err := repo.GetUserGacha(userId, q.UID)
+	if err := checkDB(err); err != nil {
 		return nil, err
 	}
 	if len(records) == 0 {
 		return nil, errors.New("不存在抽卡记录。")
 	}
-	var userPlayer account.UserPlayer
-	if err := checkDB(repo.GetPlayerByUserId(userId, q.UID).Scan(&userPlayer)); err != nil {
+	userPlayer, _, err := repo.GetPlayerByUserId(userId, q.UID)
+	if err := checkDB(err); err != nil {
 		return nil, err
 	}
-	var poolCount []PoolCount
-	if err := checkDB(repo.GetUserPoolCount(userId, q.UID).Scan(&poolCount)); err != nil {
+	poolCount, err := repo.GetUserPoolCount(userId, q.UID)
+	if err := checkDB(err); err != nil {
 		return nil, err
 	}
 	avatar := func(name string) string { return search.GetOperatorByName(name).Avatar }
@@ -106,20 +82,16 @@ func syncGacha(q *query) error {
 	if err != nil {
 		return err
 	}
-	var lastUpdate int64
-	if err := checkDB(config.DBEngine.Raw("select ts from user_gacha where user_number = ? and uid = ? order by ts desc limit 1", q.Account.UserNumber, q.UID).Scan(&lastUpdate)); err != nil {
+	lastUpdate, err := repo.GetLastGachaTime(q.Account.UserNumber, q.UID)
+	if err := checkDB(err); err != nil {
 		return err
 	}
+	var records []model.UserGacha
 	for _, c := range chars {
 		if c.Ts <= lastUpdate {
 			continue
 		}
-		id, err := gonanoid.New(32)
-		if err != nil {
-			return err
-		}
-		record := UserGacha{
-			Id:         id,
+		records = append(records, model.UserGacha{
 			UserName:   q.Account.UserName,
 			UserNumber: q.Account.UserNumber,
 			Uid:        q.UID,
@@ -129,21 +101,18 @@ func syncGacha(q *query) error {
 			IsNew:      c.IsNew,
 			Rarity:     c.Rarity,
 			Ts:         c.Ts,
-		}
-		if err := checkDB(config.DBEngine.Table("user_gacha").Create(&record)); err != nil {
-			return err
-		}
+		})
 	}
-	return nil
+	return checkDB(repo.AddGacha(records))
 }
 
 // buildGacha 统计抽卡记录，userGacha 按时间从新到旧排列且不能为空；
 // avatar 按干员名返回头像地址
-func buildGacha(userGacha []UserGacha, poolCount []PoolCount, playerName string, avatar func(name string) string) GachaLog {
+func buildGacha(userGacha []model.UserGacha, poolCount []model.PoolCount, playerName string, avatar func(name string) string) GachaLog {
 	var gachaLog GachaLog
 	var gachaChars []GachaChar
 	var star6Info []Star6Info
-	var PoolMap = make(map[string][]UserGacha)
+	var PoolMap = make(map[string][]model.UserGacha)
 
 	star6 := 0
 	star5 := 0

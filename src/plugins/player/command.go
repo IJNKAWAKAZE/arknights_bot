@@ -3,6 +3,7 @@ package player
 import (
 	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/notice"
+	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
@@ -24,7 +25,7 @@ type query struct {
 	*tgbotapi.Context
 	Args    string
 	UID     string
-	Account account.UserAccount
+	Account model.UserAccount
 }
 
 // handle 是注册到机器人的处理函数
@@ -45,7 +46,7 @@ func (cmd command) handle(c *tgbotapi.Context) error {
 }
 
 // choosePlayer 让用户选择角色，按钮只允许发起命令的用户点击
-func (cmd command) choosePlayer(c *tgbotapi.Context, players []account.UserPlayer) error {
+func (cmd command) choosePlayer(c *tgbotapi.Context, players []model.UserPlayer) error {
 	id := pending.add(func(uid string) error { return cmd.runFor(c, uid) })
 	kb := tgbotapi.NewKeyboard()
 	for _, p := range players {
@@ -80,11 +81,12 @@ func (cmd command) runFor(c *tgbotapi.Context, uid string) (err error) {
 		}
 	}()
 	q := &query{Context: c, Args: c.Message.CommandArguments(), UID: uid}
-	res := repo.GetAccountByUid(c.UserID(), uid).Scan(&q.Account)
-	if err := repo.CheckDB(res, c.ChatID()); err != nil {
+	var found bool
+	q.Account, found, err = repo.GetAccountByUid(c.UserID(), uid)
+	if err := repo.Check(err, c.ChatID()); err != nil {
 		return err
 	}
-	if res.RowsAffected == 0 {
+	if !found {
 		return notice.Tip(c, "未找到该角色，可能已经解绑。")
 	}
 	if cmd.cnOnly && q.Account.ServerName == "国际服" {

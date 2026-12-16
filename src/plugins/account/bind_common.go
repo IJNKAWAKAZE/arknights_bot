@@ -3,33 +3,30 @@ package account
 import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	gonanoid "github.com/matoous/go-nanoid/v2"
 )
 
 // finishBind 登录成功后的收尾：落库 + 抛出可选角色
 func finishBind(chatId, userId int64, userName, serverName, token string, account skland.Account) error {
-	var userAccount UserAccount
-	res := repo.GetAccountByUserIdAndSklandId(userId, account.UserId).Scan(&userAccount)
-	if err := repo.CheckDB(res, chatId); err != nil {
+	userAccount, found, err := repo.GetAccountBySklandId(userId, account.UserId)
+	if err := repo.Check(err, chatId); err != nil {
 		return err
 	}
-	if res.RowsAffected > 0 {
+	if found {
 		// 更新账户信息
 		userAccount.ServerName = serverName
 		userAccount.HypergryphToken = token
 		userAccount.SklandToken = account.Skland.Token
 		userAccount.SklandCred = account.Skland.Cred
-		if err := repo.CheckDB(config.DBEngine.Table("user_account").Save(&userAccount), chatId); err != nil {
+		if err := repo.Check(repo.SaveAccount(&userAccount), chatId); err != nil {
 			return err
 		}
 	} else {
 		// 不存在 新增账户
-		id, _ := gonanoid.New(32)
-		userAccount = UserAccount{
-			Id:              id,
+		userAccount = model.UserAccount{
 			UserName:        userName,
 			UserNumber:      userId,
 			HypergryphToken: token,
@@ -38,7 +35,7 @@ func finishBind(chatId, userId int64, userName, serverName, token string, accoun
 			SklandId:        account.UserId,
 			ServerName:      serverName,
 		}
-		if err := repo.CheckDB(config.DBEngine.Table("user_account").Create(&userAccount), chatId); err != nil {
+		if err := repo.Check(repo.CreateAccount(&userAccount), chatId); err != nil {
 			return err
 		}
 	}
@@ -62,13 +59,12 @@ func finishBind(chatId, userId int64, userName, serverName, token string, accoun
 
 // finishReset 重设 token 后的收尾：只刷新凭据，不重选角色
 func finishReset(chatId, userId int64, token string, account skland.Account) error {
-	var userAccount UserAccount
-	res := repo.GetAccountByUserIdAndSklandId(userId, account.UserId).Scan(&userAccount)
-	if err := repo.CheckDB(res, chatId); err != nil {
+	userAccount, found, err := repo.GetAccountBySklandId(userId, account.UserId)
+	if err := repo.Check(err, chatId); err != nil {
 		return err
 	}
 	config.Arknights.ClearWaitMessage(userId)
-	if res.RowsAffected == 0 {
+	if !found {
 		// 换了账号扫码/换 token 时会对不上，提示走绑定
 		config.Arknights.SendText(chatId, "未查询到绑定账号，请先进行绑定。")
 		return nil
@@ -77,7 +73,7 @@ func finishReset(chatId, userId int64, token string, account skland.Account) err
 	userAccount.HypergryphToken = token
 	userAccount.SklandToken = account.Skland.Token
 	userAccount.SklandCred = account.Skland.Cred
-	if err := repo.CheckDB(config.DBEngine.Table("user_account").Save(&userAccount), chatId); err != nil {
+	if err := repo.Check(repo.SaveAccount(&userAccount), chatId); err != nil {
 		return err
 	}
 	config.Arknights.SendText(chatId, "重设token成功！")

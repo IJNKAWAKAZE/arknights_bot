@@ -5,8 +5,6 @@ import (
 	"errors"
 	"log"
 	"net/url"
-
-	"gorm.io/gorm"
 )
 
 // replyLoadError 提示获取数据失败的原因。
@@ -32,10 +30,10 @@ func loadErrorText(err error) string {
 }
 
 // checkDB 把数据库错误转成可以展示给用户的提示，原始错误只写日志
-func checkDB(res *gorm.DB) error {
-	if res.Error == nil {
+func checkDB(err error) error {
+	if err == nil {
 		return nil
 	}
-	log.Println("数据库操作失败:", res.Error)
+	log.Println("数据库操作失败:", err)
 	return errors.New("数据库操作失败，请稍后重试。")
 }

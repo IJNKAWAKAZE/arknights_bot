@@ -6,62 +6,75 @@ import (
 	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"fmt"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	gonanoid "github.com/matoous/go-nanoid/v2"
 	"log"
+
+	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
+
+// notifyModes 是 /sign 的通知模式参数，序号即数据库里的 notify_mode
+var notifyModes = []struct{ param, text string }{
+	{"notify_all", "全部通知"},
+	{"notify_fail", "仅失败时通知"},
+	{"notify_success", "仅成功时通知"},
+}
 
 // SignHandle 森空岛签到
 func SignHandle(c *tgbotapi.Context) error {
-	update := c.Update
-	param := c.Arg(0)
-	chatId := c.ChatID()
-	userId := c.UserID()
-
-	userAccount, players, ok, err := account.Bound(c)
+	// 已经解绑的用户也要能关闭
+	if c.Arg(0) == "stop" {
+		if err := repo.Check(repo.DisableAutoSign(c.UserID()), c.ChatID()); err != nil {
+			return err
+		}
+		return notice.Brief(c, "已关闭自动签到！")
+	}
+	_, players, ok, err := account.Bound(c)
 	if err != nil || !ok {
 		return err
 	}
-
-	if param != "" {
-		switch param {
-		case "auto":
-			// 开启自动签到
-			autoSign(update)
-		case "stop":
-			// 关闭自动签到
-			stopSign(update)
-		case "notify_all":
-			// 设置通知模式为全部通知
-			setNotifyMode(update, 0)
-		case "notify_fail":
-			// 设置通知模式为仅失败通知
-			setNotifyMode(update, 1)
-		case "notify_success":
-			// 设置通知模式为仅成功通知
-			setNotifyMode(update, 2)
-		default:
-			return notice.Send(c, notice.Notice{Text: "未知的签到指令参数，请使用 /help 查看使用说明。", AutoClean: true})
+	switch param := c.Arg(0); param {
+	case "":
+	case "auto":
+		return enableAutoSign(c)
+	default:
+		for mode, m := range notifyModes {
+			if param == m.param {
+				return setNotifyMode(c, mode, m.text)
+			}
 		}
-		return nil
+		return notice.Brief(c, "未知的签到指令参数，请使用 /help 查看使用说明。")
 	}
 
 	if len(players) > 1 {
 		// 绑定多个角色进行选择，按钮只允许发起签到的用户点击
 		kb := tgbotapi.NewKeyboard()
 		for _, player := range players {
-			kb.Row(tgbotapi.Btn(fmt.Sprintf("%s(%s)", player.PlayerName, player.ServerName), "sign", player.Uid).For(userId))
+			kb.Row(tgbotapi.Btn(fmt.Sprintf("%s(%s)", player.PlayerName, player.ServerName), "sign", player.Uid).For(c.UserID()))
 		}
 		return notice.Send(c, notice.Notice{Text: "请选择要签到的角色", Keyboard: kb, NoReply: true, AutoClean: true})
 	}
-	// 绑定单个角色执行签到
-	repo.GetAccountByUid(userId, players[0].Uid).Scan(&userAccount)
-	return Sign(players[0], userAccount, chatId)
+	return signByUid(c, players[0].Uid)
 }
 
-func Sign(player account.UserPlayer, account account.UserAccount, chatId int64) error {
+// signByUid 为用户的某个角色签到
+func signByUid(c *tgbotapi.Context, uid string) error {
+	player, found, err := repo.GetPlayerByUserId(c.UserID(), uid)
+	if err := repo.Check(err, c.ChatID()); err != nil {
+		return err
+	}
+	userAccount, hasAccount, err := repo.GetAccountByUid(c.UserID(), uid)
+	if err := repo.Check(err, c.ChatID()); err != nil {
+		return err
+	}
+	if !found || !hasAccount {
+		return notice.Send(c, notice.Notice{Text: "未找到该角色，可能已经解绑。", NoReply: true, AutoClean: true})
+	}
+	return Sign(player, userAccount, c.ChatID())
+}
+
+func Sign(player model.UserPlayer, account model.UserAccount, chatId int64) error {
 	var skAccount skland.Account
 	playerName := player.PlayerName
 	skAccount.Hypergryph.Token = account.HypergryphToken
@@ -90,100 +103,32 @@ func Sign(player account.UserPlayer, account account.UserAccount, chatId int64) 
 	return nil
 }
 
-// 开启自动签到
-func autoSign(update tgbotapi.Update) {
-	message := update.Message
-	userId := message.From.ID
-	chatId := message.Chat.ID
-	messageId := message.MessageID
-	var userSign UserSign
-	res := repo.GetAutoSignByUserId(userId).Scan(&userSign)
-	if err := repo.CheckDB(res, chatId); err != nil {
-		return
+// enableAutoSign 开启自动签到
+func enableAutoSign(c *tgbotapi.Context) error {
+	_, enabled, err := repo.GetAutoSign(c.UserID())
+	if err := repo.Check(err, c.ChatID()); err != nil {
+		return err
 	}
-	if res.RowsAffected > 0 {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "已开启自动签到！")
-		if err != nil {
-			return
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return
+	if enabled {
+		return notice.Brief(c, "已开启自动签到！")
 	}
-	id, _ := gonanoid.New(32)
-	userSign = UserSign{
-		Id:         id,
-		UserName:   message.From.FullName(),
-		UserNumber: userId,
-		NotifyMode: 0,
+	if err := repo.Check(repo.EnableAutoSign(c.Message.From), c.ChatID()); err != nil {
+		return err
 	}
-
-	if err := repo.CheckDB(config.DBEngine.Table("user_sign").Create(&userSign), chatId); err != nil {
-		return
-	}
-
-	msg, err := config.Arknights.ReplyText(chatId, messageId, "开启自动签到成功！")
-	if err != nil {
-		return
-	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
+	return notice.Brief(c, "开启自动签到成功！")
 }
 
-// 关闭自动签到
-func stopSign(update tgbotapi.Update) {
-	message := update.Message
-	userId := message.From.ID
-	chatId := message.Chat.ID
-	messageId := message.MessageID
-
-	if err := repo.CheckDB(config.DBEngine.Exec("delete from user_sign where user_number = ?", userId), chatId); err != nil {
-		return
+// setNotifyMode 设置签到通知模式
+func setNotifyMode(c *tgbotapi.Context, mode int, text string) error {
+	_, enabled, err := repo.GetAutoSign(c.UserID())
+	if err := repo.Check(err, c.ChatID()); err != nil {
+		return err
 	}
-
-	msg, err := config.Arknights.ReplyText(chatId, messageId, "已关闭自动签到！")
-	if err != nil {
-		return
+	if !enabled {
+		return notice.Brief(c, "请先开启自动签到！(/sign auto)")
 	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-}
-
-// 设置签到通知模式
-func setNotifyMode(update tgbotapi.Update, mode int) {
-	message := update.Message
-	userId := message.From.ID
-	chatId := message.Chat.ID
-	messageId := message.MessageID
-
-	var userSign UserSign
-	res := repo.GetAutoSignByUserId(userId).Scan(&userSign)
-	if err := repo.CheckDB(res, chatId); err != nil {
-		return
+	if err := repo.Check(repo.SetSignNotifyMode(c.UserID(), mode), c.ChatID()); err != nil {
+		return err
 	}
-	if res.RowsAffected == 0 {
-		msg, err := config.Arknights.ReplyText(chatId, messageId, "请先开启自动签到！(/sign auto)")
-		if err != nil {
-			return
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return
-	}
-
-	if err := repo.CheckDB(config.DBEngine.Exec("update user_sign set notify_mode = ? where user_number = ?", mode, userId), chatId); err != nil {
-		return
-	}
-
-	var modeText string
-	switch mode {
-	case 0:
-		modeText = "全部通知"
-	case 1:
-		modeText = "仅失败时通知"
-	case 2:
-		modeText = "仅成功时通知"
-	}
-
-	msg, err := config.Arknights.ReplyText(chatId, messageId, fmt.Sprintf("签到通知模式已设置为：%s", modeText))
-	if err != nil {
-		return
-	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
+	return notice.Brief(c, "签到通知模式已设置为："+text)
 }

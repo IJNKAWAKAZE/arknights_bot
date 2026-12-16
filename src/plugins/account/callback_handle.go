@@ -3,9 +3,9 @@ package account
 import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	gonanoid "github.com/matoous/go-nanoid/v2"
 	"strings"
 	"sync"
 )
@@ -109,23 +109,20 @@ func ChoosePlayer(callBack tgbotapi.Update) error {
 		return nil
 	}
 
-	var userAccount UserAccount
-	var userPlayer UserPlayer
-	if err := repo.CheckDB(repo.GetAccountByUserIdAndSklandId(userId, sklandId).Scan(&userAccount), chatId); err != nil {
+	userAccount, found, err := repo.GetAccountBySklandId(userId, sklandId)
+	if err := repo.Check(err, chatId); err != nil {
 		return err
 	}
-	if userAccount.Id == "" {
+	if !found {
 		config.Arknights.SendText(chatId, expired)
 		return nil
 	}
-	res := repo.GetPlayerByUserId(userId, uid).Scan(&userPlayer)
-	if err := repo.CheckDB(res, chatId); err != nil {
+	userPlayer, bound, err := repo.GetPlayerByUserId(userId, uid)
+	if err := repo.Check(err, chatId); err != nil {
 		return err
 	}
-	if res.RowsAffected == 0 {
-		id, _ := gonanoid.New(32)
-		userPlayer = UserPlayer{
-			Id:         id,
+	if !bound {
+		userPlayer = model.UserPlayer{
 			AccountId:  userAccount.Id,
 			UserName:   userAccount.UserName,
 			UserNumber: userAccount.UserNumber,
@@ -133,7 +130,7 @@ func ChoosePlayer(callBack tgbotapi.Update) error {
 			ServerName: candidate.ChannelName,
 			PlayerName: candidate.NickName,
 		}
-		if err := repo.CheckDB(config.DBEngine.Table("user_player").Create(&userPlayer), chatId); err != nil {
+		if err := repo.Check(repo.CreatePlayer(&userPlayer), chatId); err != nil {
 			return err
 		}
 	} else {
@@ -141,7 +138,7 @@ func ChoosePlayer(callBack tgbotapi.Update) error {
 		userPlayer.AccountId = userAccount.Id
 		userPlayer.PlayerName = candidate.NickName
 		userPlayer.ServerName = candidate.ChannelName
-		if err := repo.CheckDB(config.DBEngine.Table("user_player").Save(&userPlayer), chatId); err != nil {
+		if err := repo.Check(repo.SavePlayer(&userPlayer), chatId); err != nil {
 			return err
 		}
 		config.Arknights.SendText(chatId, "此角色已绑定，更新角色信息。")

@@ -11,13 +11,11 @@ func SetTokenHandle(update tgbotapi.Update) error {
 	chatId := update.Message.Chat.ID
 	userId := update.Message.From.ID
 
-	var userAccount UserAccount
-
-	res := repo.GetAccountByUserId(userId).Scan(&userAccount)
-	if err := repo.CheckDB(res, chatId); err != nil {
+	_, found, err := repo.GetAccountByUserId(userId)
+	if err := repo.Check(err, chatId); err != nil {
 		return err
 	}
-	if res.RowsAffected == 0 {
+	if !found {
 		// 未绑定账号
 		config.Arknights.SendText(chatId, "未查询到绑定账号，请先进行绑定。")
 		return nil
@@ -26,7 +24,7 @@ func SetTokenHandle(update tgbotapi.Update) error {
 		Row(tgbotapi.Btn("国服", "chooseServer", "国服", "resetToken"), tgbotapi.Btn("国际服", "chooseServer", "国际服", "resetToken")).
 		// 扫码重置：不用再复制 token（仅国服）
 		Row(tgbotapi.Btn("📷 国服扫码重置", "qrLogin", "reset"))
-	_, err := config.Arknights.SendTo(chatId, "请选择要绑定的服务器", tgbotapi.WithKeyboard(kb))
+	_, err = config.Arknights.SendTo(chatId, "请选择要绑定的服务器", tgbotapi.WithKeyboard(kb))
 	return err
 }
 

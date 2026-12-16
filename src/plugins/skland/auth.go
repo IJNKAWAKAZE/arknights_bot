@@ -1,7 +1,7 @@
 package skland
 
 import (
-	"arknights_bot/config"
+	"arknights_bot/utils/repo"
 	"fmt"
 	"github.com/starudream/go-lib/core/v2/gh"
 	"github.com/tidwall/gjson"
@@ -61,8 +61,7 @@ func RefreshToken(account Account, serverName string) (Account, error) {
 			return account, err
 		}
 		// 更新 token
-		if err := config.DBEngine.Exec("update user_account set hypergryph_token = ?, skland_token = ?, skland_cred = ? where skland_id = ?",
-			account.Hypergryph.Token, account.Skland.Token, account.Skland.Cred, account.UserId).Error; err != nil {
+		if err := repo.UpdateCredentials(account.UserId, account.Hypergryph.Token, account.Skland.Token, account.Skland.Cred); err != nil {
 			return account, fmt.Errorf("保存账号凭据失败: %w", err)
 		}
 	}
