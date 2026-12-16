@@ -6,6 +6,7 @@ import (
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	gonanoid "github.com/matoous/go-nanoid/v2"
 	"gorm.io/gorm"
+	"slices"
 )
 
 // SaveInvite 保存邀请记录
@@ -74,6 +75,38 @@ func GetBPlayersByUserId(userId int64) *gorm.DB {
 // GetPlayerByUserId 查询绑定角色
 func GetPlayerByUserId(userId int64, uid string) *gorm.DB {
 	return config.DBEngine.Raw("select * from user_player where user_number = ? and uid = ?", userId, uid)
+}
+
+// UnbindPlayer 解绑角色，并删除不再有角色使用的账号凭据。
+// 用户已经没有任何绑定角色时 removedAll 为 true，此时他的账号全部删除。
+func UnbindPlayer(userId int64, uid string) (removedAll bool, err error) {
+	err = config.DBEngine.Transaction(func(tx *gorm.DB) error {
+		var accountIds []string
+		if err := tx.Raw("select account_id from user_player where user_number = ? and uid = ? and account_id is not null", userId, uid).Scan(&accountIds).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec("delete from user_player where user_number = ? and uid = ?", userId, uid).Error; err != nil {
+			return err
+		}
+		var used []string
+		res := tx.Raw("select coalesce(account_id, '') from user_player where user_number = ?", userId).Scan(&used)
+		if res.Error != nil {
+			return res.Error
+		}
+		if len(used) == 0 {
+			removedAll = true
+			return tx.Exec("delete from user_account where user_number = ?", userId).Error
+		}
+		for _, id := range accountIds {
+			if !slices.Contains(used, id) {
+				if err := tx.Exec("delete from user_account where user_number = ? and id = ?", userId, id).Error; err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	return removedAll && err == nil, err
 }
 
 // UpdatePlayerName 更新玩家名称

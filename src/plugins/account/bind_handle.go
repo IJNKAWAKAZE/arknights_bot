@@ -5,6 +5,7 @@ import (
 	"arknights_bot/plugins/skland"
 	"encoding/json"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
+	"strings"
 )
 
 // BindHandle 绑定角色
@@ -18,25 +19,41 @@ func BindHandle(update tgbotapi.Update) error {
 	return err
 }
 
-// SetToken 设置token
-func SetToken(update tgbotapi.Update) error {
-	message := update.Message
-	chatId := message.Chat.ID
-	userId := message.From.ID
-	token := message.Text
+// 等待用户发送 token 的两种场景，附带数据为服务器名称
+const (
+	WaitSetToken   = "setToken"
+	WaitResetToken = "resetToken"
+)
 
+// SetToken 设置token
+func SetToken(c *tgbotapi.Context) error {
+	token, serverName, account, err := loginByMessage(c, WaitSetToken)
+	if err != nil {
+		return err
+	}
+	return finishBind(c.ChatID(), c.UserID(), c.Msg().From.FullName(), serverName, token, account)
+}
+
+// login 登录森空岛，测试时替换
+var login = skland.Login
+
+// loginByMessage 用收到的 token 登录。失败时继续等待，用户可以直接重新发送。
+func loginByMessage(c *tgbotapi.Context, waitKey string) (token, serverName string, account skland.Account, err error) {
+	chatId := c.ChatID()
+	serverName, _ = c.WaitData().(string)
+	token = strings.TrimSpace(c.Msg().Text)
 	_, _ = config.Arknights.SendChatAction(chatId, "typing")
 
 	var userToken UserToken
-	if err := json.Unmarshal([]byte(token), &userToken); err == nil {
+	if json.Unmarshal([]byte(token), &userToken) == nil && userToken.Data.Content != "" {
 		token = userToken.Data.Content
 	}
-	account, err := skland.Login(token, getServerName(chatId))
+	account, err = login(token, serverName)
 	if err != nil {
-		config.Arknights.SendText(chatId, "登录失败！请检查token是否正确。")
-		return err
+		config.Arknights.SetWaitMessage(c.UserID(), waitKey, serverName)
+		config.Arknights.SendText(chatId, "登录失败！请检查token是否正确，然后重新发送，或使用 /cancel 取消。")
 	}
-	return finishBind(chatId, userId, message.From.FullName(), token, account)
+	return
 }
 
 // CancelHandle 取消操作

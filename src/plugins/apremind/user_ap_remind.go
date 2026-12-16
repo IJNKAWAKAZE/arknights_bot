@@ -7,7 +7,7 @@ type UserApRemind struct {
 	UserName    string    `json:"userName"`
 	UserNumber  int64     `json:"userNumber"`
 	ApThreshold int       `json:"apThreshold"` // 理智提醒阈值百分比 默认80
-	ApNotified  int       `json:"apNotified"`  // 理智提醒是否已通知 0-未通知 1-已通知
+	ApNotified  int       `json:"apNotified"`  // 已不再使用，提醒状态按角色记录在 Redis
 	CreateTime  time.Time `json:"createTime" gorm:"autoCreateTime"`
 	UpdateTime  time.Time `json:"updateTime" gorm:"autoUpdateTime"`
 	Remark      string    `json:"remark"`

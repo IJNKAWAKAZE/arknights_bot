@@ -3,6 +3,7 @@ package apremind
 import (
 	"container/heap"
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/cache"
 	"arknights_bot/utils/repo"
 )
 
@@ -39,38 +41,14 @@ func calcCurrentAp(current, maxAp, lastApAddTime int, now int64) int {
 }
 
 // ---------------------------------------------------------------------------
-// In-memory cache types (reduce DB queries)
-// ---------------------------------------------------------------------------
-
-// apPlayerCache holds cached player credentials.
-type apPlayerCache struct {
-	Uid             string
-	PlayerName      string
-	ServerName      string
-	HypergryphToken string
-	SklandToken     string
-	SklandCred      string
-}
-
-// apUserCache holds cached user AP reminder settings and player data.
-type apUserCache struct {
-	UserNumber int64
-	Threshold  int
-	ApNotified int
-	Players    []apPlayerCache
-}
-
-// ---------------------------------------------------------------------------
 // CSP command types
 // ---------------------------------------------------------------------------
 
 type apCommandType int
 
 const (
-	cmdSchedule   apCommandType = iota // Schedule/reschedule a user's AP check
-	cmdCancel                          // Cancel and remove a user's AP check
-	cmdRefresh                         // Refresh a user's cached data
-	cmdDailyCheck                      // Re-check all notified users after daily sign
+	cmdSchedule apCommandType = iota // Schedule/reschedule a user's AP check
+	cmdCancel                        // Cancel and remove a user's AP check
 )
 
 type apCommand struct {
@@ -83,14 +61,13 @@ type apCommand struct {
 // ---------------------------------------------------------------------------
 
 // apScheduler manages the AP check priority queue with CSP architecture.
-// All queue and cache mutations happen exclusively in the consumer goroutine.
+// All queue mutations happen exclusively in the consumer goroutine.
 type apScheduler struct {
 	stop     chan struct{}
 	done     chan struct{}
 	stopOnce sync.Once
 	queue    ApCheckHeap
 	userSet  map[int64]*ApCheckItem // 记录当前队列中的用户
-	cache    map[int64]*apUserCache // 用户数据的内存缓存
 	cmdCh    chan apCommand         // 调度指令通道
 }
 
@@ -107,18 +84,19 @@ func InitApRemind() {
 		stop: make(chan struct{}), done: make(chan struct{}),
 		queue:   make(ApCheckHeap, 0),
 		userSet: make(map[int64]*ApCheckItem),
-		cache:   make(map[int64]*apUserCache),
 		cmdCh:   make(chan apCommand, 100),
 	}
 	heap.Init(&scheduler.queue)
 
-	// Pre-load all users with AP remind enabled into cache and queue.
+	// Pre-load all users with AP remind enabled into the queue.
 	var users []UserApRemind
 	res := repo.GetApRemindUsers().Scan(&users)
+	if res.Error != nil {
+		log.Println("加载理智提醒用户失败:", res.Error)
+	}
 	if res.RowsAffected > 0 {
 		log.Println("初始化理智提醒调度器...")
 		for _, user := range users {
-			scheduler.loadUserCache(user.UserNumber)
 			item := &ApCheckItem{
 				UserNumber:    user.UserNumber,
 				NextCheckTime: time.Now(),
@@ -147,65 +125,6 @@ func CancelApCheck(userNumber int64) {
 		return
 	}
 	scheduler.submit(apCommand{typ: cmdCancel, userNumber: userNumber})
-}
-
-// RefreshApUserCache refreshes the in-memory cache for a user.
-func RefreshApUserCache(userNumber int64) {
-	if scheduler == nil {
-		return
-	}
-	scheduler.submit(apCommand{typ: cmdRefresh, userNumber: userNumber})
-}
-
-// DailyApCheck re-queues all users not currently in the queue so the consumer
-// can detect whether their AP has dropped below threshold. Called after daily sign.
-func DailyApCheck() {
-	if scheduler == nil {
-		return
-	}
-	scheduler.submit(apCommand{typ: cmdDailyCheck})
-}
-
-// ---------------------------------------------------------------------------
-// Cache helpers (called from consumer goroutine only – no locks needed)
-// ---------------------------------------------------------------------------
-
-func (s *apScheduler) loadUserCache(userNumber int64) {
-	var user UserApRemind
-	if r := repo.GetApRemindByUserId(userNumber).Scan(&user); r.RowsAffected == 0 {
-		delete(s.cache, userNumber)
-		return
-	}
-
-	threshold := user.ApThreshold
-	if threshold == 0 {
-		threshold = defaultApThreshold
-	}
-
-	var players []account.UserPlayer
-	repo.GetPlayersByUserId(userNumber).Scan(&players)
-
-	cached := make([]apPlayerCache, 0, len(players))
-	for _, p := range players {
-		var ua account.UserAccount
-		if r := repo.GetAccountByUid(userNumber, p.Uid).Scan(&ua); r.RowsAffected > 0 {
-			cached = append(cached, apPlayerCache{
-				Uid:             p.Uid,
-				PlayerName:      p.PlayerName,
-				ServerName:      ua.ServerName,
-				HypergryphToken: ua.HypergryphToken,
-				SklandToken:     ua.SklandToken,
-				SklandCred:      ua.SklandCred,
-			})
-		}
-	}
-
-	s.cache[userNumber] = &apUserCache{
-		UserNumber: userNumber,
-		Threshold:  threshold,
-		ApNotified: user.ApNotified,
-		Players:    cached,
-	}
 }
 
 // ---------------------------------------------------------------------------
@@ -250,17 +169,9 @@ func (s *apScheduler) run() {
 func (s *apScheduler) handleCommand(cmd apCommand) {
 	switch cmd.typ {
 	case cmdSchedule:
-		s.loadUserCache(cmd.userNumber)
-		if _, ok := s.cache[cmd.userNumber]; ok {
-			s.scheduleUser(cmd.userNumber, time.Now())
-		}
+		s.scheduleUser(cmd.userNumber, time.Now())
 	case cmdCancel:
 		s.removeUser(cmd.userNumber)
-		delete(s.cache, cmd.userNumber)
-	case cmdRefresh:
-		s.loadUserCache(cmd.userNumber)
-	case cmdDailyCheck:
-		s.dailyCheck()
 	}
 }
 
@@ -303,15 +214,6 @@ func (s *apScheduler) processNext() {
 	item := heap.Pop(&s.queue).(*ApCheckItem)
 	delete(s.userSet, item.UserNumber)
 
-	uc, ok := s.cache[item.UserNumber]
-	if !ok {
-		s.loadUserCache(item.UserNumber)
-		uc, ok = s.cache[item.UserNumber]
-		if !ok {
-			return
-		}
-	}
-
 	// Beta-distributed random delay to avoid API rate-limiting.
 	delay := betaDelay()
 	log.Printf("理智提醒：用户 %d API请求延迟 %.1f秒", item.UserNumber, delay.Seconds())
@@ -323,118 +225,130 @@ func (s *apScheduler) processNext() {
 	case <-timer.C:
 	}
 
-	s.checkUserAp(uc)
+	if next, ok := s.checkUser(item.UserNumber); ok {
+		s.scheduleUser(item.UserNumber, time.Now().Add(next))
+	}
 }
 
-func (s *apScheduler) checkUserAp(uc *apUserCache) {
-	if len(uc.Players) == 0 {
-		return
+const (
+	retryDelay = 30 * time.Minute // 查询失败后的重试间隔
+	maxRecheck = 4 * time.Hour    // 提醒过之后多久再看一次理智有没有用掉
+)
+
+// getPlayerInfo 查询角色信息，测试时替换
+var getPlayerInfo = skland.GetPlayerInfo
+
+// checkUser 检查用户的所有角色，返回多久后再检查。用户已关闭提醒时 ok 为 false。
+// 设置、角色和凭据每次都从数据库读取，重设 token、解绑后下一次检查就会生效。
+func (s *apScheduler) checkUser(userNumber int64) (next time.Duration, ok bool) {
+	var user UserApRemind
+	res := repo.GetApRemindByUserId(userNumber).Scan(&user)
+	if res.Error != nil {
+		log.Println("理智提醒：查询设置失败:", res.Error)
+		return retryDelay, true
+	}
+	if res.RowsAffected == 0 {
+		return 0, false
+	}
+	threshold := user.ApThreshold
+	if threshold == 0 {
+		threshold = defaultApThreshold
+	}
+	var players []account.UserPlayer
+	if err := repo.GetPlayersByUserId(userNumber).Scan(&players).Error; err != nil {
+		log.Println("理智提醒：查询角色失败:", err)
+		return retryDelay, true
 	}
 
-	threshold := uc.Threshold
-
-	for _, player := range uc.Players {
+	next = maxRecheck
+	checked := false
+	for _, player := range players {
 		select {
 		case <-s.stop:
-			return
+			return next, true
 		default:
 		}
-		var ska skland.Account
-		ska.Hypergryph.Token = player.HypergryphToken
-		ska.Skland.Token = player.SklandToken
-		ska.Skland.Cred = player.SklandCred
-
-		pd, _, err := skland.GetPlayerInfo(player.Uid, ska, player.ServerName)
+		wait, err := checkPlayer(userNumber, player, threshold)
 		if err != nil {
-			log.Println("理智提醒：获取角色信息失败:", player.PlayerName, err)
-			continue // try next player
-		}
-		repo.UpdatePlayerName(player.Uid, pd.Status.Name)
-
-		ap := pd.Status.Ap
-		maxAp := ap.Max
-		if maxAp == 0 {
+			log.Println("理智提醒：检查角色失败:", player.PlayerName, err)
 			continue
 		}
-
-		thresholdAp := maxAp * threshold / 100
-
-		// Current AP accounting for time elapsed since last tick.
-		currentAp := calcCurrentAp(ap.Current, maxAp, ap.LastApAddTime, time.Now().Unix())
-		apPercent := currentAp * 100 / maxAp
-
-		if currentAp >= thresholdAp {
-			// ── AP at or above threshold ──
-			if uc.ApNotified == 0 {
-				_, sendErr := config.Arknights.SendText(uc.UserNumber, fmt.Sprintf(
-					"⚡ 理智提醒\n角色 %s 当前理智：%d/%d (%d%%)\n已达到设定阈值 %d%%",
-					player.PlayerName, currentAp, maxAp, apPercent, threshold,
-				))
-				if sendErr != nil {
-					log.Println("发送理智通知失败:", sendErr)
-					s.scheduleUser(uc.UserNumber, time.Now().Add(time.Minute))
-					return
-				}
-				if err := config.DBEngine.Exec("update user_ap_remind set ap_notified = 1 where user_number = ?", uc.UserNumber).Error; err != nil {
-					log.Println("保存理智通知状态失败:", err)
-					s.scheduleUser(uc.UserNumber, time.Now().Add(time.Minute))
-					return
-				}
-				uc.ApNotified = 1
-				log.Printf("理智提醒：用户 %d 角色 %s 理智已达阈值，已通知", uc.UserNumber, player.PlayerName)
-			}
-			// Notified – remove from queue; daily check will re-add when AP drops.
-			return
-		}
-
-		// ── AP below threshold ──
-		if uc.ApNotified == 1 {
-			if err := config.DBEngine.Exec("update user_ap_remind set ap_notified = 0 where user_number = ?", uc.UserNumber).Error; err != nil {
-				log.Println("保存理智通知状态失败:", err)
-				s.scheduleUser(uc.UserNumber, time.Now().Add(time.Minute))
-				return
-			}
-			uc.ApNotified = 0
-		}
-
-		// Edge case: ap.Current (from API, without elapsed-time adjustment) may already
-		// be at/above threshold even though the time-adjusted currentAp fell into the
-		// else branch due to rounding or stale LastApAddTime. Fall back to a short retry.
-		apNeeded := thresholdAp - ap.Current
-		if apNeeded <= 0 {
-			s.scheduleUser(uc.UserNumber, time.Now().Add(time.Minute))
-			return
-		}
-		targetUnix := int64(ap.LastApAddTime) + int64(apNeeded)*apRecoverySeconds
-		nextTime := time.Unix(targetUnix, 0).Add(30 * time.Second)
-		if nextTime.Before(time.Now().Add(time.Minute)) {
-			nextTime = time.Now().Add(time.Minute)
-		}
-
-		s.scheduleUser(uc.UserNumber, nextTime)
-		return // first successful player only
+		checked = true
+		next = min(next, wait)
 	}
-
-	// All players failed – retry in 30 minutes.
-	s.scheduleUser(uc.UserNumber, time.Now().Add(30*time.Minute))
+	// 只有全部失败才缩短间隔，避免一个失效的角色让其他角色被频繁查询
+	if len(players) > 0 && !checked {
+		next = retryDelay
+	}
+	return max(next, time.Minute), true
 }
 
-// ---------------------------------------------------------------------------
-// Daily check – re-queue users who were notified but not in the queue
-// ---------------------------------------------------------------------------
+// checkPlayer 检查一个角色，达到阈值时提醒一次，返回多久后再检查
+func checkPlayer(userNumber int64, player account.UserPlayer, threshold int) (time.Duration, error) {
+	var ua account.UserAccount
+	res := repo.GetAccountByUid(userNumber, player.Uid).Scan(&ua)
+	if res.Error != nil {
+		return 0, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return 0, errors.New("没有对应的账号")
+	}
+	var ska skland.Account
+	ska.Hypergryph.Token = ua.HypergryphToken
+	ska.Skland.Token = ua.SklandToken
+	ska.Skland.Cred = ua.SklandCred
+	pd, _, err := getPlayerInfo(player.Uid, ska, ua.ServerName)
+	if err != nil {
+		return 0, err
+	}
+	repo.UpdatePlayerName(player.Uid, pd.Status.Name)
 
-func (s *apScheduler) dailyCheck() {
-	log.Println("理智提醒：执行每日理智检查...")
-	var toCheck []int64
-	for uid := range s.cache {
-		if _, inQueue := s.userSet[uid]; !inQueue {
-			toCheck = append(toCheck, uid)
+	ap := pd.Status.Ap
+	if ap.Max == 0 {
+		return 0, errors.New("没有理智数据")
+	}
+	now := time.Now().Unix()
+	current := calcCurrentAp(ap.Current, ap.Max, ap.LastApAddTime, now)
+	target := max(ap.Max*threshold/100, 1)
+	key := notifiedKey(userNumber)
+
+	if current < target {
+		cache.RedisDelSetItem(key, player.Uid)
+		return untilTarget(current, target, ap.LastApAddTime, now), nil
+	}
+	if !cache.RedisSetIsExists(key, player.Uid) {
+		if _, err := config.Arknights.SendText(userNumber, fmt.Sprintf(
+			"⚡ 理智提醒\n角色 %s 当前理智：%d/%d (%d%%)\n已达到设定阈值 %d%%",
+			player.PlayerName, current, ap.Max, current*100/ap.Max, threshold,
+		)); err != nil {
+			return 0, fmt.Errorf("发送理智通知失败: %w", err)
 		}
+		cache.RedisAddSet(key, player.Uid)
+		log.Printf("理智提醒：用户 %d 角色 %s 理智已达阈值，已通知", userNumber, player.PlayerName)
 	}
-	for _, uid := range toCheck {
-		s.scheduleUser(uid, time.Now())
+	return recheckDelay(target), nil
+}
+
+// untilTarget 计算理智恢复到目标值还要多久
+func untilTarget(current, target, lastApAddTime int, now int64) time.Duration {
+	seconds := int64(target-current) * apRecoverySeconds
+	// 扣掉当前这一点已经恢复的时间
+	if elapsed := now - int64(lastApAddTime); lastApAddTime > 0 && elapsed > 0 {
+		seconds -= elapsed % apRecoverySeconds
 	}
-	log.Printf("理智提醒：每日检查添加了 %d 个用户到队列", len(toCheck))
+	return time.Duration(seconds)*time.Second + 30*time.Second
+}
+
+// recheckDelay 是提醒之后的复查间隔：取恢复到目标值所需时间的一半，
+// 这样理智用掉后不会在两次复查之间又悄悄恢复满。
+func recheckDelay(target int) time.Duration {
+	half := time.Duration(target*apRecoverySeconds/2) * time.Second
+	return min(max(half, retryDelay), maxRecheck)
+}
+
+// notifiedKey 记录已经提醒过、理智还没用掉的角色
+func notifiedKey(userNumber int64) string {
+	return fmt.Sprintf("apNotified:%d", userNumber)
 }
 
 // StopApRemind 取消尚未完成的延迟等待，并等待当前 API 调用结束。

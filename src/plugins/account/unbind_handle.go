@@ -13,6 +13,9 @@ func UnbindHandle(update tgbotapi.Update) error {
 	userId := update.Message.From.ID
 	var players []UserPlayer
 	res := repo.GetPlayersByUserId(userId).Scan(&players)
+	if err := repo.CheckDB(res, chatId); err != nil {
+		return err
+	}
 	if res.RowsAffected == 0 {
 		config.Arknights.SendText(chatId, "您还未绑定任何角色！")
 		return nil

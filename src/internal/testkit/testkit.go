@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/go-redis/redis/v8"
@@ -242,4 +244,47 @@ func (r *rows) Next(dest []driver.Value) error {
 	copy(dest, r.rows[0])
 	r.rows = r.rows[1:]
 	return nil
+}
+
+// Feed 让机器人依次处理若干条更新（JSON），等待处理完成后返回
+func Feed(t testing.TB, updates ...string) {
+	t.Helper()
+	ch := make(chan tgbotapi.Update, len(updates))
+	for _, raw := range updates {
+		var u tgbotapi.Update
+		if err := json.Unmarshal([]byte(raw), &u); err != nil {
+			t.Fatal(err)
+		}
+		ch <- u
+	}
+	close(ch)
+	if err := config.Arknights.Serve(context.Background(), ch); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// PrivateMessage 生成一条私聊消息
+func PrivateMessage(user int64, text string) string {
+	return Message(user, user, "private", text)
+}
+
+// GroupMessage 生成一条群消息
+func GroupMessage(chat, user int64, text string) string {
+	return Message(chat, user, "supergroup", text)
+}
+
+// Message 生成一条消息，以 / 开头时带上命令标记
+func Message(chat, user int64, chatType, text string) string {
+	entities := ""
+	if strings.HasPrefix(text, "/") {
+		cmd, _, _ := strings.Cut(text, " ")
+		entities = fmt.Sprintf(`,"entities":[{"type":"bot_command","offset":0,"length":%d}]`, len(cmd))
+	}
+	return fmt.Sprintf(`{"message":{"message_id":5,"date":%d,"chat":{"id":%d,"type":%q,"title":"测试群"},"from":{"id":%d,"first_name":"U"},"text":%q%s}}`,
+		time.Now().Unix()+1, chat, chatType, user, text, entities)
+}
+
+// Click 生成一次按钮点击
+func Click(chat, user int64, data string) string {
+	return fmt.Sprintf(`{"callback_query":{"id":"1","from":{"id":%d,"first_name":"U"},"data":%q,"message":{"message_id":99,"chat":{"id":%d,"type":"private"}}}}`, user, data, chat)
 }

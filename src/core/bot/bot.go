@@ -52,8 +52,8 @@ func Serve() {
 	b.Group(Async).PrivateCommand("export_gacha", player.ExportGachaHandle)
 
 	// wait
-	b.NewWaitMessageProcessor("setToken", async(account.SetToken))
-	b.NewWaitMessageProcessor("resetToken", async(account.ResetToken))
+	b.Group(Async).Wait(account.WaitSetToken, account.SetToken)
+	b.Group(Async).Wait(account.WaitResetToken, account.ResetToken)
 	b.Group(Async).Wait(player.ImportGachaWait, player.ImportGachaFile)
 
 	// 普通

@@ -39,7 +39,6 @@ func QRLoginHandle(callBack tgbotapi.Update) error {
 	userId := callbackQuery.From.ID
 	userName := callbackQuery.From.FullName()
 
-	setServerName(chatId, qrServerName)
 	callbackQuery.Message.Delete()
 
 	login, err := skland.GenScanLogin()
@@ -112,7 +111,7 @@ func pollScanLogin(chatId, userId int64, userName, mode, scanId string) {
 				if err := finishReset(chatId, userId, token, account); err != nil {
 					log.Println("扫码重设失败:", err)
 				}
-			} else if err := finishBind(chatId, userId, userName, token, account); err != nil {
+			} else if err := finishBind(chatId, userId, userName, qrServerName, token, account); err != nil {
 				log.Println("扫码绑定失败:", err)
 			}
 			return

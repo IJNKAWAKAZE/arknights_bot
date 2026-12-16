@@ -2,9 +2,7 @@ package account
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/repo"
-	"encoding/json"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
 
@@ -33,22 +31,10 @@ func SetTokenHandle(update tgbotapi.Update) error {
 }
 
 // ResetToken 重设token
-func ResetToken(update tgbotapi.Update) error {
-	message := update.Message
-	chatId := message.Chat.ID
-	userId := message.From.ID
-	token := message.Text
-
-	_, _ = config.Arknights.SendChatAction(chatId, "typing")
-
-	var userToken UserToken
-	if err := json.Unmarshal([]byte(token), &userToken); err == nil {
-		token = userToken.Data.Content
-	}
-	account, err := skland.Login(token, getServerName(chatId))
+func ResetToken(c *tgbotapi.Context) error {
+	token, _, account, err := loginByMessage(c, WaitResetToken)
 	if err != nil {
-		config.Arknights.SendText(chatId, "登录失败！请检查token是否正确。")
 		return err
 	}
-	return finishReset(chatId, userId, token, account)
+	return finishReset(c.ChatID(), c.UserID(), token, account)
 }

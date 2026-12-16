@@ -10,7 +10,7 @@ import (
 )
 
 // finishBind 登录成功后的收尾：落库 + 抛出可选角色
-func finishBind(chatId, userId int64, userName, token string, account skland.Account) error {
+func finishBind(chatId, userId int64, userName, serverName, token string, account skland.Account) error {
 	var userAccount UserAccount
 	res := repo.GetAccountByUserIdAndSklandId(userId, account.UserId).Scan(&userAccount)
 	if err := repo.CheckDB(res, chatId); err != nil {
@@ -18,6 +18,7 @@ func finishBind(chatId, userId int64, userName, token string, account skland.Acc
 	}
 	if res.RowsAffected > 0 {
 		// 更新账户信息
+		userAccount.ServerName = serverName
 		userAccount.HypergryphToken = token
 		userAccount.SklandToken = account.Skland.Token
 		userAccount.SklandCred = account.Skland.Cred
@@ -35,7 +36,7 @@ func finishBind(chatId, userId int64, userName, token string, account skland.Acc
 			SklandToken:     account.Skland.Token,
 			SklandCred:      account.Skland.Cred,
 			SklandId:        account.UserId,
-			ServerName:      getServerName(chatId),
+			ServerName:      serverName,
 		}
 		if err := repo.CheckDB(config.DBEngine.Table("user_account").Create(&userAccount), chatId); err != nil {
 			return err
@@ -50,8 +51,7 @@ func finishBind(chatId, userId int64, userName, token string, account skland.Acc
 		return err
 	}
 
-	setSklandId(chatId, account.UserId)
-	setBindCandidates(chatId, players)
+	setBindSession(chatId, account.UserId, players)
 	kb := tgbotapi.NewKeyboard()
 	for _, player := range players {
 		kb.Row(tgbotapi.Btn(fmt.Sprintf("%s(%s)", player.NickName, player.ChannelName), "bind", player.Uid))

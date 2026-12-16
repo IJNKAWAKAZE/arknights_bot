@@ -10,60 +10,36 @@ import (
 	"sync"
 )
 
-// 指令并发执行后，这两个 map 会被多个 goroutine 访问，需要加锁保护。
+// bindSession 是登录成功后等待用户选择角色的状态。
+// 回调数据里只放 uid，避免中文昵称让 callback_data 超过 Telegram 的 64 字节限制。
+type bindSession struct {
+	sklandId string
+	players  map[string]skland.Player
+}
+
 var (
-	accountMapMu  sync.Mutex
-	sklandIdMap   = make(map[int64]string)
-	serverNameMap = make(map[int64]string)
-	// bindCandidates 保存每个聊天当前可选的绑定角色（uid → 角色），
-	// 回调数据里只放 uid，避免中文昵称让 callback_data 超过 Telegram 的 64 字节限制。
-	bindCandidates = make(map[int64]map[string]skland.Player)
+	bindMu       sync.Mutex
+	bindSessions = make(map[int64]bindSession)
 )
 
-func setBindCandidates(chatId int64, players []*skland.Player) {
+func setBindSession(chatId int64, sklandId string, players []*skland.Player) {
 	m := make(map[string]skland.Player, len(players))
 	for _, p := range players {
 		if p != nil {
 			m[p.Uid] = *p
 		}
 	}
-	accountMapMu.Lock()
-	bindCandidates[chatId] = m
-	accountMapMu.Unlock()
+	bindMu.Lock()
+	bindSessions[chatId] = bindSession{sklandId: sklandId, players: m}
+	bindMu.Unlock()
 }
 
-func getBindCandidate(chatId int64, uid string) (skland.Player, bool) {
-	accountMapMu.Lock()
-	defer accountMapMu.Unlock()
-	p, ok := bindCandidates[chatId][uid]
-	return p, ok
-}
-
-func setServerName(chatId int64, name string) {
-	accountMapMu.Lock()
-	serverNameMap[chatId] = name
-	accountMapMu.Unlock()
-}
-func getServerName(chatId int64) string {
-	accountMapMu.Lock()
-	defer accountMapMu.Unlock()
-	return serverNameMap[chatId]
-}
-func setSklandId(chatId int64, id string) {
-	accountMapMu.Lock()
-	sklandIdMap[chatId] = id
-	accountMapMu.Unlock()
-}
-func getSklandId(chatId int64) string {
-	accountMapMu.Lock()
-	defer accountMapMu.Unlock()
-	return sklandIdMap[chatId]
-}
-func delSklandId(chatId int64) {
-	accountMapMu.Lock()
-	delete(sklandIdMap, chatId)
-	delete(bindCandidates, chatId)
-	accountMapMu.Unlock()
+func getBindCandidate(chatId int64, uid string) (player skland.Player, sklandId string, ok bool) {
+	bindMu.Lock()
+	defer bindMu.Unlock()
+	session := bindSessions[chatId]
+	player, ok = session.players[uid]
+	return player, session.sklandId, ok
 }
 
 // ChooseServer 选择服务器
@@ -79,8 +55,10 @@ func ChooseServer(callBack tgbotapi.Update) error {
 
 	chatId := callbackQuery.Message.Chat.ID
 	userId := callbackQuery.From.ID
-	setServerName(chatId, d[1])
-	operType := d[2]
+	serverName, operType := d[1], d[2]
+	if operType != WaitSetToken && operType != WaitResetToken {
+		return nil
+	}
 
 	sendMessage := tgbotapi.NewMessage(chatId,
 		"🔑 *如何获取 Token*\n\n"+
@@ -103,7 +81,7 @@ func ChooseServer(callBack tgbotapi.Update) error {
 		return err
 	}
 	sendMessage.ReplyMarkup = kb
-	config.Arknights.SetWaitMessage(userId, operType)
+	config.Arknights.SetWaitMessage(userId, operType, serverName)
 	config.Arknights.Send(sendMessage)
 	callbackQuery.Message.Delete()
 	return nil
@@ -124,22 +102,21 @@ func ChoosePlayer(callBack tgbotapi.Update) error {
 	chatId := callbackQuery.Message.Chat.ID
 
 	uid := d[1]
-	var serverName, playerName string
-	if len(d) >= 4 {
-		// 旧格式（升级前发出的按钮）：bind,<uid>,<渠道>,<昵称>
-		serverName, playerName = d[2], d[3]
-	} else if candidate, ok := getBindCandidate(chatId, uid); ok {
-		serverName, playerName = candidate.ChannelName, candidate.NickName
-	} else {
-		config.Arknights.SendText(chatId, "角色选择已过期，请重新使用 /bind 绑定。")
+	const expired = "角色选择已过期，请重新使用 /bind 绑定。"
+	candidate, sklandId, ok := getBindCandidate(chatId, uid)
+	if !ok {
+		config.Arknights.SendText(chatId, expired)
 		return nil
 	}
-	sklandId := getSklandId(chatId)
 
 	var userAccount UserAccount
 	var userPlayer UserPlayer
 	if err := repo.CheckDB(repo.GetAccountByUserIdAndSklandId(userId, sklandId).Scan(&userAccount), chatId); err != nil {
 		return err
+	}
+	if userAccount.Id == "" {
+		config.Arknights.SendText(chatId, expired)
+		return nil
 	}
 	res := repo.GetPlayerByUserId(userId, uid).Scan(&userPlayer)
 	if err := repo.CheckDB(res, chatId); err != nil {
@@ -153,15 +130,17 @@ func ChoosePlayer(callBack tgbotapi.Update) error {
 			UserName:   userAccount.UserName,
 			UserNumber: userAccount.UserNumber,
 			Uid:        uid,
-			ServerName: serverName,
-			PlayerName: playerName,
+			ServerName: candidate.ChannelName,
+			PlayerName: candidate.NickName,
 		}
 		if err := repo.CheckDB(config.DBEngine.Table("user_player").Create(&userPlayer), chatId); err != nil {
 			return err
 		}
 	} else {
-		userPlayer.PlayerName = playerName
-		userPlayer.ServerName = serverName
+		// 角色可能换绑到了另一个森空岛账号，账号也要一起更新
+		userPlayer.AccountId = userAccount.Id
+		userPlayer.PlayerName = candidate.NickName
+		userPlayer.ServerName = candidate.ChannelName
 		if err := repo.CheckDB(config.DBEngine.Table("user_player").Save(&userPlayer), chatId); err != nil {
 			return err
 		}
@@ -169,7 +148,6 @@ func ChoosePlayer(callBack tgbotapi.Update) error {
 		return nil
 	}
 	config.Arknights.SendText(chatId, "角色绑定成功！")
-	delSklandId(chatId)
 	return nil
 }
 
@@ -187,11 +165,16 @@ func UnbindPlayer(callBack tgbotapi.Update) error {
 	userId := callbackQuery.From.ID
 	chatId := callbackQuery.Message.Chat.ID
 
-	uid := d[1]
-	if err := repo.CheckDB(config.DBEngine.Exec("delete from user_player where user_number = ? and uid = ?", userId, uid), chatId); err != nil {
+	removedAll, err := repo.UnbindPlayer(userId, d[1])
+	if err != nil {
+		config.Arknights.SendText(chatId, "角色解绑失败，请稍后重试。")
 		return err
 	}
-	config.Arknights.SendText(chatId, "角色解绑成功！")
+	text := "角色解绑成功！"
+	if removedAll {
+		text += "\n已没有绑定的角色，保存的登录凭据已一并删除。"
+	}
+	config.Arknights.SendText(chatId, text)
 	callbackQuery.Message.Delete()
 	return nil
 }

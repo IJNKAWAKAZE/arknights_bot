@@ -4,6 +4,7 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/messagecleaner"
+	"arknights_bot/utils/cache"
 	"arknights_bot/utils/repo"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
@@ -136,6 +137,7 @@ func apRemindOff(update tgbotapi.Update) {
 		return
 	}
 	CancelApCheck(userId)
+	cache.RedisDel(notifiedKey(userId))
 
 	msg, err := config.Arknights.ReplyText(chatId, messageId, "理智提醒已关闭！")
 	if err != nil {
@@ -165,11 +167,12 @@ func apSetThreshold(update tgbotapi.Update, threshold int) {
 		return
 	}
 
-	if err := repo.CheckDB(config.DBEngine.Exec("update user_ap_remind set ap_threshold = ?, ap_notified = 0 where user_number = ?", threshold, userId), chatId); err != nil {
+	if err := repo.CheckDB(config.DBEngine.Exec("update user_ap_remind set ap_threshold = ? where user_number = ?", threshold, userId), chatId); err != nil {
 		return
 	}
 
-	// Reschedule so the new threshold is used for the next check.
+	// 阈值变了，之前的提醒作废，立即按新阈值检查
+	cache.RedisDel(notifiedKey(userId))
 	ScheduleNextApCheck(userId)
 
 	msg, err := config.Arknights.ReplyText(chatId, messageId, fmt.Sprintf("理智提醒阈值已设置为 %d%%", threshold))
