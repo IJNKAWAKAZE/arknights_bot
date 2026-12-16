@@ -2,9 +2,8 @@ package player
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/account"
-	"arknights_bot/plugins/commandoperation"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"gorm.io/gorm"
 
@@ -12,10 +11,18 @@ import (
 	gonanoid "github.com/matoous/go-nanoid/v2"
 	"github.com/tidwall/sjson"
 	"io"
-	"log"
 	"strconv"
 	"strings"
 )
+
+// ImportGachaHandle 导入抽卡记录：选择角色后等待用户发送文件
+var ImportGachaHandle = command{
+	prompt: "请选择要导入的角色",
+	run:    askGachaFile,
+}.handle
+
+// ImportGachaWait 是等待用户发送文件的状态名，注册处理器时使用同一个名字
+const ImportGachaWait = "importGacha"
 
 type ImportGachaData struct {
 	Data map[string]struct {
@@ -28,65 +35,62 @@ type ImportGachaData struct {
 	} `json:"data"`
 }
 
-type PlayerOperationImportS1 struct {
-	commandoperation.MultiStepOperation
-}
-
-func (o PlayerOperationImportS1) Run(uid string, userAccount account.UserAccount, chatId int64, message *tgbotapi.Message) error {
-	commandoperation.AddNextStep(chatId, *o.NextStepOperation(uid, userAccount, message.CommandArguments()), "importGacha")
-	sent, sendErr := config.Arknights.SendMarkdownV2(chatId, "请将[网站](https://arkgacha.kwer.top/)导出的json文件发送给机器人或使用 /cancel 指令取消操作。")
-	if sendErr != nil {
-		log.Printf("%v can not be send error : %v", sent, sendErr)
+func askGachaFile(q *query) error {
+	// 必须先登记等待状态再发送提示，否则用户立刻回复时可能还没登记
+	if err := q.Wait(ImportGachaWait, q.UID); err != nil {
+		return err
 	}
-	return nil
+	_, err := q.Send("请将[网站](https://arkgacha.kwer.top/)导出的json文件发送给机器人或使用 /cancel 指令取消操作。", tgbotapi.WithMarkdownV2())
+	return err
 }
-func (_ PlayerOperationImportS1) NextStepOperation(playerUID string, userAccount account.UserAccount, param string) *commandoperation.NextStepOperation {
-	return &commandoperation.NextStepOperation{
-		PlayerID:      playerUID,
-		Account:       userAccount,
-		Param:         param,
-		NextOperation: new(PlayerOperationImportS2),
+
+// ImportGachaFile 处理用户发来的抽卡记录文件
+func ImportGachaFile(c *tgbotapi.Context) error {
+	uid, ok := c.WaitData().(string)
+	if !ok {
+		return errors.New("导入抽卡记录：缺少角色信息")
 	}
-}
-
-type PlayerOperationImportS2 struct {
-	commandoperation.OperationAbstract
-}
-
-func (o PlayerOperationImportS2) Run(uid string, userAccount account.UserAccount, chatId int64, message *tgbotapi.Message) error {
-	var importGachaData ImportGachaData
-	var k = *message.Document
-	f, _, err := config.Arknights.DownloadFile(k.FileID)
+	doc := c.Message.Document
+	if doc == nil || !strings.HasSuffix(doc.FileName, ".json") {
+		// 等待状态在收到消息时已被取走，重新登记让用户可以再发一次
+		if err := c.Wait(ImportGachaWait, uid); err != nil {
+			return err
+		}
+		_, err := c.Reply("导入文件格式错误！请重新发送，或使用 /cancel 指令取消操作")
+		return err
+	}
+	f, _, err := config.Arknights.DownloadFile(doc.FileID)
 	if err != nil {
-		config.Arknights.SendText(chatId, "下载文件失败！")
+		_, _ = c.Send("下载文件失败！")
 		return err
 	}
 	defer f.Close()
-	data, err := io.ReadAll(f)
+	raw, err := io.ReadAll(f)
 	if err != nil {
+		_, _ = c.Send("下载文件失败！")
 		return err
 	}
-	j, _ := sjson.SetRaw("{}", "data", string(data))
-	err = json.Unmarshal([]byte(j), &importGachaData)
+	data, err := parseGachaFile(raw)
 	if err != nil {
-		config.Arknights.SendText(chatId, "解析抽卡记录失败！")
+		_, _ = c.Send("解析抽卡记录失败！")
 		return err
 	}
+	if err := addGacha(data, c.UserID(), uid, c.Message.From.FullName()); err != nil {
+		_, _ = c.Send("抽卡记录导入失败，请稍后重试。")
+		return err
+	}
+	_, err = c.Send("抽卡记录导入成功！")
+	return err
+}
 
-	if err := addGacha(importGachaData, userAccount.UserNumber, uid, message.From.FullName()); err != nil {
-		config.Arknights.SendText(chatId, "抽卡记录导入失败，请稍后重试。")
-		return err
+func parseGachaFile(raw []byte) (ImportGachaData, error) {
+	var data ImportGachaData
+	j, err := sjson.SetRaw("{}", "data", string(raw))
+	if err != nil {
+		return data, err
 	}
-	config.Arknights.SendText(chatId, "抽卡记录导入成功！")
-	return nil
-}
-func (o PlayerOperationImportS2) CheckRequirementsAndPrepare(update tgbotapi.Update) bool {
-	doc := update.Message.Document
-	result := doc != nil && strings.HasSuffix(doc.FileName, ".json")
-	return result
-}
-func (operation PlayerOperationImportS2) HintOnRequirementsFailed() (string, bool) {
-	return "导入文件格式错误！", false
+	err = json.Unmarshal([]byte(j), &data)
+	return data, err
 }
 
 // 在同一事务中导入全部记录，避免十连记录仅写入一部分后失败，

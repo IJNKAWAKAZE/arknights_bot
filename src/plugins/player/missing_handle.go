@@ -1,44 +1,96 @@
 package player
 
 import (
-	"arknights_bot/config"
-	"arknights_bot/plugins/account"
-	"arknights_bot/plugins/commandoperation"
-	"arknights_bot/utils/media"
-	"fmt"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
-	"regexp"
+	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/model"
+	"arknights_bot/utils/search"
+	"errors"
+	"sort"
 )
 
 // MissingHandle 未获取干员
-type PlayerOperationMissing struct {
-	commandoperation.OperationAbstract
+var MissingHandle = command{
+	cnOnly: true,
+	check:  checkRarityList,
+	run:    page{template: "Missing.tmpl", scale: 1.5, document: "missing.jpg"}.show(loadMissing),
+}.handle
+
+func loadMissing(q *query) (any, error) {
+	data, _, err := q.loadPlayer()
+	if err != nil {
+		return nil, err
+	}
+	return buildMissing(data, search.GetOperators(), q.Args)
 }
 
-func (_ PlayerOperationMissing) Run(uid string, userAccount account.UserAccount, chatId int64, message *tgbotapi.Message) error {
-	messageId := message.MessageID
-	if userAccount.ServerName == "国际服" {
-		config.Arknights.ReplyText(chatId, messageId, "国际服暂不可用")
-		return nil
-	}
-	_, _ = config.Arknights.SendChatAction(chatId, "upload_document")
-	param := message.CommandArguments()
-	matched, _ := regexp.MatchString("^[1-6](,[1-6])*$", param)
-	if param != "" && param != "all" && !matched {
-		config.Arknights.ReplyText(chatId, messageId, "参数错误")
-		return nil
+type MissingInfo struct {
+	Name  string        `json:"name"`
+	Chars []MissingChar `json:"chars"`
+}
+
+type MissingChar struct {
+	SkinId     string `json:"skinId"`     // 皮肤id
+	Name       string `json:"name"`       // 名字
+	Rarity     int    `json:"rarity"`     // 稀有度
+	Profession string `json:"profession"` // 职业
+}
+
+func buildMissing(playerData *skland.PlayerData, operatorList []model.Operator, param string) (MissingInfo, error) {
+	var missingInfo MissingInfo
+	var chars []MissingChar
+	myOperators := make(map[string]Char)
+
+	for _, c := range playerData.Chars {
+		rarity := playerData.CharInfoMap[c.CharID].Rarity
+		if filter(param, rarity) {
+			name := charName(playerData, c.CharID)
+			char := Char{
+				CharId:        c.CharID,
+				SkinId:        c.SkinID,
+				Name:          name,
+				Level:         c.Level,
+				EvolvePhase:   c.EvolvePhase,
+				PotentialRank: c.PotentialRank,
+				FavorPercent:  c.FavorPercent,
+				Rarity:        rarity,
+				Profession:    playerData.CharInfoMap[c.CharID].Profession,
+			}
+			myOperators[name] = char
+		}
 	}
 
-	port := viper.GetString("http.port")
-	pic, err := media.Screenshot(fmt.Sprintf("http://localhost:%s/missing?userId=%d&uid=%s&param=%s&sklandId=%s", port, userAccount.UserNumber, uid, param, userAccount.SklandId), 0, 1.5)
-	if err != nil {
-		config.Arknights.SendMarkdownV2(chatId, err.Error(), messageId)
-		return nil
+	for _, operator := range operatorList {
+		name := operator.Name
+		rarity := operator.Rarity
+		if filter(param, rarity) {
+			if _, has := myOperators[name]; !has {
+				char := MissingChar{
+					SkinId:     operator.ThumbURL,
+					Name:       name,
+					Rarity:     rarity,
+					Profession: operator.Profession,
+				}
+				chars = append(chars, char)
+			}
+		}
 	}
 
-	sendDocument := tgbotapi.NewDocument(chatId, tgbotapi.FileBytes{Bytes: pic, Name: "missing.jpg"})
-	sendDocument.ReplyToMessageID = messageId
-	config.Arknights.Send(sendDocument)
-	return nil
+	// 按稀有度、职业排序
+	sort.Slice(chars, func(i, j int) bool {
+		if chars[i].Rarity > chars[j].Rarity {
+			return true
+		}
+		if chars[i].Rarity < chars[j].Rarity {
+			return false
+		}
+		return chars[i].Profession > chars[j].Profession
+	})
+
+	missingInfo.Name = playerData.Status.Name
+	missingInfo.Chars = chars
+	if len(missingInfo.Chars) == 0 {
+		return missingInfo, errors.New("你什么都不缺")
+	}
+
+	return missingInfo, nil
 }

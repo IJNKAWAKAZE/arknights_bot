@@ -59,15 +59,21 @@ func Register(r *gin.Engine) {
 	})
 }
 
-// Image 用 data 渲染模板 name，返回 JPEG 截图。scale 越大图片越清晰。
-func Image(name string, data any, scale float64) ([]byte, error) {
+// Options 是截图选项
+type Options struct {
+	Scale  float64 // 缩放倍数，越大图片越清晰
+	WaitMs float64 // 资源加载完成后额外等待的毫秒数，用于图表动画
+}
+
+// Image 用 data 渲染模板 name，返回 JPEG 截图
+func Image(name string, data any, opts Options) ([]byte, error) {
 	id, err := addPage(name, data)
 	if err != nil {
 		return nil, err
 	}
 	defer removePage(id)
 	url := fmt.Sprintf("http://localhost:%s%s?id=%s", viper.GetString("http.port"), pagePath, id)
-	return media.Screenshot(url, 0, scale)
+	return media.Screenshot(url, opts.WaitMs, opts.Scale)
 }
 
 // addPage 渲染页面并暂存，返回随机编号。页面只在截图期间存在，编号无法被猜到。

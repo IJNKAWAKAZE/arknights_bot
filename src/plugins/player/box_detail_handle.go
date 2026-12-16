@@ -1,47 +1,118 @@
 package player
 
 import (
-	"arknights_bot/config"
-	"arknights_bot/plugins/account"
-	"arknights_bot/plugins/commandoperation"
-	"arknights_bot/utils/media"
-	"fmt"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
+	"arknights_bot/plugins/skland"
+	"errors"
 	"regexp"
+	"sort"
 )
 
-type PlayerOperationBoxDetail struct {
-	commandoperation.OperationAbstract
+// BoxDetailHandle 干员详情
+var BoxDetailHandle = command{
+	cnOnly: true,
+	check:  checkRarity,
+	run:    page{template: "BoxDetail.tmpl", scale: 1.5, document: "box_detail.jpg"}.show(loadBoxDetail),
+}.handle
+
+var singleRarity = regexp.MustCompile("^[1-6]$")
+
+func checkRarity(args string) string {
+	if args == "" || singleRarity.MatchString(args) {
+		return ""
+	}
+	return "参数错误"
 }
 
-// BoxHandle 我的干员
-
-func (_ PlayerOperationBoxDetail) Run(uid string, userAccount account.UserAccount, chatId int64, message *tgbotapi.Message) error {
-	messageId := message.MessageID
-	if userAccount.ServerName == "国际服" {
-		config.Arknights.ReplyText(chatId, messageId, "国际服暂不可用")
-		return nil
-	}
-
-	param := message.CommandArguments()
-	_, _ = config.Arknights.SendChatAction(chatId, "upload_document")
-
-	matched, _ := regexp.MatchString("^[1-6]$", param)
-	if param != "" && !matched {
-		config.Arknights.ReplyText(chatId, messageId, "参数错误")
-		return nil
-	}
-
-	port := viper.GetString("http.port")
-	pic, err := media.Screenshot(fmt.Sprintf("http://localhost:%s/boxDetail?userId=%d&uid=%s&param=%s&sklandId=%s", port, userAccount.UserNumber, uid, param, userAccount.SklandId), 0, 1.5)
+func loadBoxDetail(q *query) (any, error) {
+	data, cultivate, err := q.loadPlayerCultivate()
 	if err != nil {
-		config.Arknights.SendMarkdownV2(chatId, err.Error(), messageId)
-		return nil
+		return nil, err
 	}
+	list := buildBoxDetail(data, cultivate, q.Args)
+	if len(list) == 0 {
+		return nil, errors.New("无符合干员")
+	}
+	return list, nil
+}
 
-	sendDocument := tgbotapi.NewDocument(chatId, tgbotapi.FileBytes{Bytes: pic, Name: "box_detail.jpg"})
-	sendDocument.ReplyToMessageID = messageId
-	config.Arknights.Send(sendDocument)
-	return nil
+type Detail struct {
+	Name          string  `json:"name"`
+	Id            string  `json:"id"`
+	Rarity        int     `json:"rarity"`
+	Level         int     `json:"level"`
+	EvolvePhase   int     `json:"evolvePhase"`
+	PotentialRank int     `json:"potentialRank"`
+	Skills        []Skill `json:"skills"`
+	Equips        []Equip `json:"equips"`
+}
+
+type Skill struct {
+	Id    string `json:"id"`
+	Level int    `json:"level"`
+}
+
+type Equip struct {
+	Id    string `json:"id"`
+	Level int    `json:"level"`
+}
+
+func buildBoxDetail(playerData *skland.PlayerData, playerCultivate *skland.PlayerCultivate, param string) []Detail {
+	var detailList []Detail
+	for _, char := range playerCultivate.Characters {
+		rarity := playerData.CharInfoMap[char.ID].Rarity
+		if filter(param, rarity) {
+			var detail Detail
+			name := charName(playerData, char.ID)
+			detail.Name = name
+			for _, c := range playerData.Chars {
+				if char.ID == c.CharID {
+					detail.Id = c.SkinID
+				}
+			}
+			detail.Rarity = rarity
+			detail.Level = char.Level
+			detail.EvolvePhase = char.EvolvePhase
+			detail.PotentialRank = char.PotentialRank
+			var skills []Skill
+			for _, sk := range char.Skills {
+				var skill Skill
+				if sk.Level == 0 {
+					skill.Level = char.MainSkillLevel
+				} else {
+					skill.Level = sk.Level + 7
+				}
+				skill.Id = sk.ID
+				skills = append(skills, skill)
+			}
+			detail.Skills = skills
+			var equips []Equip
+			for _, eq := range char.Equips {
+				var equip Equip
+				if eq.Level == 0 {
+					continue
+				}
+				equip.Id = playerData.EquipmentInfoMap[eq.ID].TypeIcon
+				equip.Level = eq.Level
+				equips = append(equips, equip)
+			}
+			detail.Equips = equips
+			detailList = append(detailList, detail)
+		}
+	}
+	sort.Slice(detailList, func(i, j int) bool {
+		if detailList[i].EvolvePhase > detailList[j].EvolvePhase {
+			return true
+		}
+		if detailList[i].EvolvePhase < detailList[j].EvolvePhase {
+			return false
+		}
+		if detailList[i].Level > detailList[j].Level {
+			return true
+		}
+		if detailList[i].Level < detailList[j].Level {
+			return false
+		}
+		return detailList[i].Rarity > detailList[j].Rarity
+	})
+	return detailList
 }

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	gonanoid "github.com/matoous/go-nanoid/v2"
-	"github.com/spf13/viper"
 	"log"
 )
 
@@ -19,39 +18,10 @@ func SignHandle(c *tgbotapi.Context) error {
 	param := c.Arg(0)
 	chatId := c.ChatID()
 	userId := c.UserID()
-	messageId := update.Message.MessageID
 
-	var userAccount account.UserAccount
-	var players []account.UserPlayer
-
-	res := repo.GetAccountByUserId(userId).Scan(&userAccount)
-	if err := repo.CheckDB(res, chatId); err != nil {
+	userAccount, players, ok, err := account.Bound(c)
+	if err != nil || !ok {
 		return err
-	}
-	if res.RowsAffected == 0 {
-		// 未绑定账号
-		msg, err := config.Arknights.SendMarkdownV2(chatId, fmt.Sprintf("未查询到绑定账号，请先进行[绑定](https://t.me/%s)。", viper.GetString("bot.name")), messageId)
-		messagecleaner.AddDelQueue(chatId, messageId, 5)
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
-	}
-
-	// 获取绑定角色
-	res = repo.GetPlayersByUserId(userId).Scan(&players)
-	if err := repo.CheckDB(res, chatId); err != nil {
-		return err
-	}
-	if res.RowsAffected == 0 {
-		msg, err := config.Arknights.SendText(chatId, "您还未绑定任何角色！")
-		messagecleaner.AddDelQueue(chatId, messageId, 5)
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
 	}
 
 	if param != "" {
@@ -81,7 +51,7 @@ func SignHandle(c *tgbotapi.Context) error {
 		return nil
 	}
 
-	if res.RowsAffected > 1 {
+	if len(players) > 1 {
 		// 绑定多个角色进行选择，按钮只允许发起签到的用户点击
 		kb := tgbotapi.NewKeyboard()
 		for _, player := range players {

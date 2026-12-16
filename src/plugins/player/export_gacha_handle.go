@@ -1,55 +1,61 @@
 package player
 
 import (
-	"arknights_bot/config"
-	"arknights_bot/plugins/account"
-	"arknights_bot/plugins/commandoperation"
 	"arknights_bot/utils/repo"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"github.com/xuri/excelize/v2"
-	"io"
-	"os"
+	"log"
 	"time"
 )
 
-type PlayerOperationExport struct {
-	commandoperation.OperationAbstract
-}
+// ExportGachaHandle 导出抽卡记录
+var ExportGachaHandle = command{
+	prompt: "请选择要导出的角色",
+	run:    exportGacha,
+}.handle
 
-func (_ PlayerOperationExport) hintWordForPlayerSelection() string {
-	return "请选择要导出的角色"
-}
-
-func (_ PlayerOperationExport) Run(uid string, userAccount account.UserAccount, chatId int64, message *tgbotapi.Message) error {
-	var userGacha []UserGacha
-	res := repo.GetUserGacha(userAccount.UserNumber, uid).Scan(&userGacha)
-	if res.RowsAffected == 0 {
-		config.Arknights.SendText(chatId, "不存在抽卡记录！")
-		return nil
+func exportGacha(q *query) error {
+	var records []UserGacha
+	if err := checkDB(repo.GetUserGacha(q.Account.UserNumber, q.UID).Scan(&records)); err != nil {
+		return q.replyLoadError(err)
 	}
+	if len(records) == 0 {
+		_, err := q.Send("不存在抽卡记录！")
+		return err
+	}
+	_, _ = q.API().SendChatAction(q.ChatID(), "upload_document")
 
-	_, _ = config.Arknights.SendChatAction(chatId, "upload_document")
-
-	f := excelize.NewFile()
-	// 设置单元格的值
-	f.SetSheetRow("Sheet1", "A1", &[]interface{}{"卡池", "干员", "星级", "New", "时间"})
-	f.SetColWidth("Sheet1", "A", "E", 18)
-	for i, gacha := range userGacha {
-		f.SetSheetRow("Sheet1", fmt.Sprintf("A%d", i+2), &[]interface{}{gacha.PoolName, gacha.CharName, gacha.Rarity + 1, gacha.IsNew, time.Unix(gacha.Ts, 0).Format("2006-01-02 15:04:05")})
+	data, err := gachaWorkbook(records)
+	if err != nil {
+		log.Println("生成抽卡记录文件失败:", err)
+		_, err = q.Send("生成文件失败！")
+		return err
 	}
 	fileName := time.Now().Format("2006-01-02") + ".xlsx"
-	// 根据指定路径保存文件
-	if err := f.SaveAs(fileName); err != nil {
-		config.Arknights.SendText(chatId, "生成文件失败！")
-	}
+	_, err = q.SendDocument(tgbotapi.FileBytes{Bytes: data, Name: fileName}, tgbotapi.WithCaption("抽卡记录导出成功！"))
+	return err
+}
 
-	file, _ := os.Open(fileName)
-	b, _ := io.ReadAll(file)
-	file.Close()
-	os.Remove(fileName)
-	sendDocument := tgbotapi.NewDocument(chatId, tgbotapi.FileBytes{Bytes: b, Name: fileName})
-	sendDocument.Caption = "抽卡记录导出成功！"
-	config.Arknights.Send(sendDocument)
-	return nil
+// gachaWorkbook 直接在内存中生成表格，不写临时文件，避免同时导出的用户互相覆盖
+func gachaWorkbook(records []UserGacha) ([]byte, error) {
+	f := excelize.NewFile()
+	defer f.Close()
+	if err := f.SetSheetRow("Sheet1", "A1", &[]interface{}{"卡池", "干员", "星级", "New", "时间"}); err != nil {
+		return nil, err
+	}
+	if err := f.SetColWidth("Sheet1", "A", "E", 18); err != nil {
+		return nil, err
+	}
+	for i, r := range records {
+		row := []interface{}{r.PoolName, r.CharName, r.Rarity + 1, r.IsNew, time.Unix(r.Ts, 0).Format("2006-01-02 15:04:05")}
+		if err := f.SetSheetRow("Sheet1", fmt.Sprintf("A%d", i+2), &row); err != nil {
+			return nil, err
+		}
+	}
+	buf, err := f.WriteToBuffer()
+	if err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }

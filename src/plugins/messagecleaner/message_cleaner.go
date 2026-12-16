@@ -2,7 +2,6 @@ package messagecleaner
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/commandoperation"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,11 +29,10 @@ const (
 var cleanerMu sync.Mutex
 
 type MsgObject struct {
-	ChatId       int64     `json:"chatId"`
-	MessageId    int64     `json:"messageId"`
-	CreateTime   time.Time `json:"createTime"`
-	DelTime      float64   `json:"delTime"`
-	FunctionHash string    `json:"functionHash"`
+	ChatId     int64     `json:"chatId"`
+	MessageId  int64     `json:"messageId"`
+	CreateTime time.Time `json:"createTime"`
+	DelTime    float64   `json:"delTime"`
 }
 
 type deletionQueue struct{ client *redis.Client }
@@ -127,7 +125,7 @@ func deletionComplete(err error) bool {
 
 // process 每次只领取一条消息并设置处理期限，避免 Telegram 请求过慢导致
 // 整批任务的处理期限到期。未确认完成的任务会保留，重启后仍可重试。
-func (q deletionQueue) process(ctx context.Context, send func(MsgObject) error, cleanup func(string)) error {
+func (q deletionQueue) process(ctx context.Context, send func(MsgObject) error) error {
 	if err := q.migrate(ctx); err != nil {
 		return err
 	}
@@ -148,13 +146,9 @@ func (q deletionQueue) process(ctx context.Context, send func(MsgObject) error, 
 			continue
 		}
 		if time.Since(time.UnixMilli(deadline(msg))) > abandonAfter {
-			// 超期任务不再重试，但要顺手清掉回调缓存，避免留下永久垃圾。
 			log.Printf("删除消息任务已超期，放弃 %d/%d", msg.ChatId, msg.MessageId)
 			if err := q.finish(ctx, payload, lease, time.Time{}); err != nil {
 				return err
-			}
-			if msg.FunctionHash != "" && msg.FunctionHash != "None" {
-				cleanup(msg.FunctionHash)
 			}
 			continue
 		}
@@ -169,9 +163,6 @@ func (q deletionQueue) process(ctx context.Context, send func(MsgObject) error, 
 		if err := q.finish(ctx, payload, lease, time.Time{}); err != nil {
 			return err
 		}
-		if msg.FunctionHash != "" && msg.FunctionHash != "None" {
-			cleanup(msg.FunctionHash)
-		}
 	}
 	return nil
 }
@@ -184,16 +175,13 @@ func DelMsg() {
 	err := (deletionQueue{config.GoRedis}).process(context.Background(), func(msg MsgObject) error {
 		_, err := config.Arknights.Request(tgbotapi.NewDeleteMessage(msg.ChatId, msg.MessageId))
 		return err
-	}, commandoperation.RemoveCallBack)
+	})
 	if err != nil {
 		log.Println("清理消息失败:", err)
 	}
 }
 func AddDelQueue(chatId int64, messageId int64, delTime float64) {
-	AddDelQueueFuncHash(chatId, messageId, delTime, "None")
-}
-func AddDelQueueFuncHash(chatId int64, messageId int64, delTime float64, hash string) {
-	msg := MsgObject{ChatId: chatId, MessageId: messageId, CreateTime: time.Now(), DelTime: delTime, FunctionHash: hash}
+	msg := MsgObject{ChatId: chatId, MessageId: messageId, CreateTime: time.Now(), DelTime: delTime}
 	if err := (deletionQueue{config.GoRedis}).add(context.Background(), msg); err != nil {
 		log.Println(fmt.Errorf("添加删消息任务: %w", err))
 	}
