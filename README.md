@@ -244,10 +244,11 @@ local_assets:
 │   │   ├── skin/          # 皮肤查询
 │   │   ├── skland/        # 森空岛 API 封装
 │   │   └── system/        # 系统功能（help/quiz/recruit 等）
+│   ├── internal/testkit/  # 测试用的假 Telegram、数据库和 Redis
 │   └── utils/             # 基础工具库
 │       ├── model/         # 数据模型
 │       ├── cache/         # Redis 封装
-│       ├── repo/          # 数据库查询
+│       ├── repo/          # 数据库读写
 │       ├── media/         # 截图/图片/OCR
 │       ├── render/        # 数据套模板并截图
 │       ├── search/        # 干员/敌人搜索
