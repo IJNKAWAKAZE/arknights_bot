@@ -8,92 +8,79 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
-	"strconv"
 	"strings"
 	"time"
 )
 
-// headhunt 模拟一次十连，并累计该用户的保底计数
+// headhunt 模拟一次十连。
+// Redis 里的 headhunt:<用户> 记录距离上次抽到六星已经抽了多少次，用来计算保底。
 func headhunt(userId int64) []model.Operator {
-	r6prob := 2.0
-	r5prob := 8.0
-	r4prob := 50.0
-	r3prob := 40.0
-	times := 0
 	key := fmt.Sprintf("headhunt:%d", userId)
-	// 先原子占位 10 次，再以自增前的值作为保底计数，避免并发下发时读-改-写丢失计数。
-	if total := cache.RedisIncrBy(key, 10); total >= 10 {
+	// 先原子地加上这次的 10 抽，避免同一用户在两个会话里同时抽卡时互相覆盖
+	total := cache.RedisIncrBy(key, 10)
+	times := 0
+	if total >= 10 {
 		times = int(total - 10)
 	}
+
 	var operators []model.Operator
 	for i := 0; i < 10; i++ {
-		var operator model.Operator
-		name := genOpeName(&r6prob, &r5prob, &r4prob, &r3prob, &times)
-		char := search.GetOperatorByName(name)
-		operator.Profession = char.Profession
-		operator.Rarity = char.Rarity
-		operator.ThumbURL = char.ThumbURL
-		operator.Name = char.Name
-		operators = append(operators, operator)
-		times++
+		rank := rollRank(times)
+		if rank == 6 {
+			times = 0
+		} else {
+			times++
+		}
+		char := search.GetOperatorByName(randChar(rank))
+		operators = append(operators, model.Operator{
+			Name:       char.Name,
+			Profession: char.Profession,
+			Rarity:     char.Rarity,
+			ThumbURL:   char.ThumbURL,
+		})
+	}
+	// 抽到过六星时 times 被清零过，把 Redis 里的计数改成实际的值
+	if total >= 10 && int64(times) != total {
+		cache.RedisIncrBy(key, int64(times)-total)
 	}
 	return operators
 }
 
-// 生成干员
-func genOpeName(r6prob *float64, r5prob *float64, r4prob *float64, r3prob *float64, times *int) string {
-	name := ""
-	// 愚人节应设定为全3星
-	now := time.Now()
-	_, month, day := now.Date()
-	if month == time.April && day == 1 {
-		name = randChar(3)
-		return name
+// rollRank 抽出一个星级，times 是距离上次抽到六星已经抽了多少次
+func rollRank(times int) int {
+	// 愚人节全是三星
+	if _, month, day := time.Now().Date(); month == time.April && day == 1 {
+		return 3
 	}
-	autoProb(r6prob, r5prob, r4prob, r3prob, times)
-	allPro := *r6prob + *r5prob + *r4prob + *r3prob
-	rankRand := float64(getRandomInt(1, int64(allPro)))
-	if rankRand <= *r6prob {
-		name = randChar(6)
-		reProb(r6prob, r5prob, r4prob, r3prob, times)
-	} else if rankRand <= *r6prob+*r5prob {
-		name = randChar(5)
-	} else if rankRand <= *r6prob+*r5prob+*r4prob {
-		name = randChar(4)
-	} else {
-		name = randChar(3)
+	six := sixStarProb(times)
+	roll := float64(getRandomInt(0, 9999)) / 100 // 0.00 ~ 99.99
+	if roll < six {
+		return 6
 	}
-	return name
+	// 剩下的概率按 8 : 50 : 40 分给五星、四星、三星
+	rest := (roll - six) / (100 - six) * 98
+	switch {
+	case rest < 8:
+		return 5
+	case rest < 58:
+		return 4
+	}
+	return 3
 }
 
-// 自动调整6星概率
-func autoProb(r6prob, r5prob, r4prob, r3prob *float64, times *int) {
-	if *times > 50 {
-		probUp := float64((*times - 49) * 2)
-		probMultiple := (probUp - *r6prob) / (*r5prob + *r4prob + *r3prob)
-		*r6prob = probUp
-		*r5prob, _ = strconv.ParseFloat(fmt.Sprintf("%.2f", *r5prob-probMultiple**r5prob), 64)
-		*r4prob, _ = strconv.ParseFloat(fmt.Sprintf("%.2f", *r4prob-probMultiple**r4prob), 64)
-		*r3prob, _ = strconv.ParseFloat(fmt.Sprintf("%.2f", *r3prob-probMultiple**r3prob), 64)
+// sixStarProb 返回抽到六星的概率（百分比）。
+// 平时是 2%，超过 50 次没出六星后每多一次加 2%。
+func sixStarProb(times int) float64 {
+	if times <= 50 {
+		return 2
 	}
-	if *times >= 100 {
-		reProb(r6prob, r5prob, r4prob, r3prob, times)
-	}
+	return min(float64((times-49)*2), 100)
 }
 
-// 随机数
+// getRandomInt 返回 min 到 max 之间（含两端）的随机整数
 func getRandomInt(min, max int64) int64 {
 	r, _ := rand.Int(rand.Reader, big.NewInt(max-min+1))
 	return r.Int64() + min
-}
-
-// 重置概率
-func reProb(r6prob, r5prob, r4prob, r3prob *float64, times *int) {
-	*r6prob = 2.0
-	*r5prob = 8.0
-	*r4prob = 50.0
-	*r3prob = 40.0
-	*times = 0
 }
 
 // randChar 抽一个指定星级的干员：先按 UP 概率决定出不出 UP，没出 UP 再从常驻池里抽
