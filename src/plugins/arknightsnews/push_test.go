@@ -46,6 +46,76 @@ func setup(t *testing.T) (*testkit.Telegram, *[]string) {
 	return tg, items
 }
 
+// rejectRich 让假的 Telegram 拒绝富消息，这样会退回普通消息的发送方式
+func rejectRich(tg *testkit.Telegram) {
+	tg.Reply = func(c testkit.Call) string {
+		if c.Method == "sendRichMessage" {
+			return testkit.Fail(400, "Bad Request: RICH_MESSAGE_INVALID")
+		}
+		return ""
+	}
+}
+
+// 动态作为一条富消息发送：短文直接显示，图片拼在一起，最后带上原动态的链接
+func TestRichMessage(t *testing.T) {
+	d := Dynamic{ID: "9", Text: "新活动 <限时> 开启\n快来 & 参加"}
+	files := []file{
+		{name: "a.png", data: []byte("a")},
+		{name: "b.mp4", data: []byte("b"), video: true},
+		{name: "long.png", data: []byte("c"), tall: true},
+	}
+	html, media := richMessage(d, files)
+	want := `<p>新活动 &lt;限时&gt; 开启<br>快来 &amp; 参加</p>` +
+		`<tg-collage><img src="tg://photo?id=m0"/><video src="tg://video?id=m1"></video></tg-collage>` +
+		`<tg-document src="tg://document?id=m2"></tg-document>` +
+		`<p><a href="https://t.bilibili.com/9">查看原动态</a></p>`
+	if html != want {
+		t.Errorf("html:\n%s\n应为:\n%s", html, want)
+	}
+	if len(media) != 3 || media[0].ID != "m0" || media[2].ID != "m2" {
+		t.Errorf("media: %+v", media)
+	}
+
+	// 只有一张图时不用拼贴；没有文字时不留空段落
+	html, _ = richMessage(Dynamic{ID: "9"}, files[:1])
+	if html != `<img src="tg://photo?id=m0"/><p><a href="https://t.bilibili.com/9">查看原动态</a></p>` {
+		t.Errorf("单张图: %s", html)
+	}
+}
+
+// 长文折叠起来，不刷屏
+func TestRichMessageFoldsLongText(t *testing.T) {
+	manyLines := strings.Repeat("一行\n", 10)
+	longLine := strings.Repeat("字", 300)
+	for name, text := range map[string]string{"行数多": manyLines, "字数多": longLine} {
+		html, _ := richMessage(Dynamic{ID: "1", Text: text}, nil)
+		if !strings.HasPrefix(html, "<blockquote expandable>") || strings.Contains(html, "<p>一行") {
+			t.Errorf("%s 的动态应当折叠: %.80s", name, html)
+		}
+	}
+	html, _ := richMessage(Dynamic{ID: "1", Text: "短短一句"}, nil)
+	if strings.Contains(html, "blockquote") {
+		t.Errorf("短文不应折叠: %s", html)
+	}
+}
+
+// 富消息被拒绝时退回原来的发送方式，群里照样能收到
+func TestFallsBackWhenRichRejected(t *testing.T) {
+	tg, items := setup(t)
+	*items = []string{item("1", time.Second, 1)}
+	rejectRich(tg)
+	BilibiliNews()
+	photos := tg.Calls("sendPhoto")
+	if len(photos) != 2 || photos[0].Form.Get("caption") != "动态1" {
+		t.Errorf("应当退回普通图片消息: %v", tg.Calls(""))
+	}
+	tg.Reset()
+	BilibiliNews()
+	if len(tg.Calls("")) != 0 {
+		t.Error("退回发送成功后不应再发")
+	}
+}
+
 func TestPushesEveryNewDynamicInOrder(t *testing.T) {
 	tg, items := setup(t)
 	*items = []string{item("3", time.Second, 0), item("2", time.Minute, 1), item("1", 48*time.Hour, 0)}
@@ -78,7 +148,7 @@ func TestRetryOnlyFailedGroup(t *testing.T) {
 	tg.Reset()
 	down = false
 	BilibiliNews()
-	if calls := tg.Calls("sendMessage"); len(calls) != 1 || calls[0].Form.Get("chat_id") != "-2" {
+	if calls := tg.Calls("sendRichMessage"); len(calls) != 1 || calls[0].Form.Get("chat_id") != "-2" {
 		t.Errorf("只应重发给失败的群: %v", calls)
 	}
 	tg.Reset()
@@ -99,8 +169,12 @@ func TestImageDownloadFailure(t *testing.T) {
 	for i := 0; i < maxAttempts; i++ {
 		BilibiliNews()
 	}
-	if n := len(tg.Calls("sendMessage")); n != 2 {
-		t.Errorf("多次失败后应只发文字，实际 %d 条", n)
+	sent := tg.Calls("sendRichMessage")
+	if len(sent) != 2 {
+		t.Fatalf("多次失败后应只发文字，实际 %d 条", len(sent))
+	}
+	if strings.Contains(sent[0].Form.Get("rich_message"), "tg://photo") {
+		t.Errorf("没下载到的图片不应出现在消息里: %s", sent[0].Form.Get("rich_message"))
 	}
 }
 
@@ -108,6 +182,9 @@ func TestRejectedImagesFallBack(t *testing.T) {
 	tg, items := setup(t)
 	*items = []string{item("1", time.Second, 2)}
 	tg.Reply = func(c testkit.Call) string {
+		if c.Method == "sendRichMessage" {
+			return testkit.Fail(400, "Bad Request: RICH_MESSAGE_INVALID")
+		}
 		if c.Method == "sendMediaGroup" && strings.Contains(c.Form.Get("media"), `"photo"`) {
 			return testkit.Fail(400, "Bad Request: PHOTO_INVALID_DIMENSIONS")
 		}
@@ -122,6 +199,7 @@ func TestRejectedImagesFallBack(t *testing.T) {
 func TestLargeAlbum(t *testing.T) {
 	tg, items := setup(t)
 	*items = []string{item("1", time.Second, 11)}
+	rejectRich(tg)
 	BilibiliNews()
 	if n := len(tg.Calls("sendMediaGroup")); n != 4 {
 		t.Errorf("11 张图、两个群应发 4 个相册，实际 %d", n)

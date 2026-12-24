@@ -81,7 +81,7 @@ func (tg *Telegram) answer(call Call) string {
 	switch call.Method {
 	case "getMe":
 		result = `{"id":1,"is_bot":true,"first_name":"T","username":"test_bot"}`
-	case "sendMessage", "sendPhoto", "sendDocument", "sendVideo", "sendPoll", "sendVoice":
+	case "sendMessage", "sendPhoto", "sendDocument", "sendVideo", "sendPoll", "sendVoice", "sendRichMessage":
 		result = message()
 	case "sendMediaGroup":
 		result = "[" + message() + "]"
@@ -109,11 +109,11 @@ func (tg *Telegram) Calls(method string) []Call {
 	return calls
 }
 
-// Texts 返回所有发送过的文本和图片说明
+// Texts 返回所有发送过的文本、图片说明和富消息内容
 func (tg *Telegram) Texts() string {
 	var texts []string
 	for _, call := range tg.Calls("") {
-		for _, key := range []string{"text", "caption", "media"} {
+		for _, key := range []string{"text", "caption", "media", "rich_message"} {
 			if v := call.Form.Get(key); v != "" {
 				texts = append(texts, v)
 			}

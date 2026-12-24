@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
@@ -137,8 +138,74 @@ func download(pics []Pic) (files []file, missing int) {
 	return files, missing
 }
 
-// send 发送一条动态。Telegram 不接受图片时（过大、尺寸不符等）改为文件，仍不接受就只发文字。
+// send 发送一条动态。先用富消息发：长文折叠起来不刷屏，图片拼在一条消息里。
+// Telegram 不接受时（比如图片尺寸不符合要求）退回原来的图片、相册方式。
 func send(group int64, d Dynamic, files []file) error {
+	html, media := richMessage(d, files)
+	_, err := config.Arknights.SendRichTo(group, html, media)
+	if err == nil || !isBadRequest(err) {
+		return err
+	}
+	log.Printf("动态 %s 作为富消息发送失败，改用普通消息：%v", d.ID, err)
+	return sendClassic(group, d, files)
+}
+
+const (
+	// 正文超过 foldLines 行或 foldLength 个字时折叠起来
+	foldLines  = 6
+	foldLength = 200
+	// richTextLimit 是富消息里正文的最大长度，留出余量给标签和链接
+	richTextLimit = 30000
+)
+
+// richMessage 生成动态的富消息内容，返回 HTML 和里面引用到的图片、视频
+func richMessage(d Dynamic, files []file) (string, []tgbotapi.InputRichMessageMedia) {
+	if len(files) > tgbotapi.MaxRichMessageMedia {
+		files = files[:tgbotapi.MaxRichMessageMedia]
+	}
+	var html strings.Builder
+
+	text := strings.TrimSpace(clip(d.Text, richTextLimit))
+	if text != "" {
+		body := strings.ReplaceAll(tgbotapi.EscapeHTML(text), "\n", "<br>")
+		if strings.Count(text, "\n") >= foldLines || utf8.RuneCountInString(text) > foldLength {
+			html.WriteString("<blockquote expandable>" + body + "</blockquote>")
+		} else {
+			html.WriteString("<p>" + body + "</p>")
+		}
+	}
+
+	// 图片和视频拼在一起显示；长图拼进去会被压缩得看不清，放在后面作为文件
+	var media []tgbotapi.InputRichMessageMedia
+	var gallery, documents []string
+	for i, f := range files {
+		id := "m" + strconv.Itoa(i)
+		data := tgbotapi.FileBytes{Name: f.name, Bytes: f.data}
+		switch {
+		case f.tall:
+			media = append(media, tgbotapi.RichDocument(id, data))
+			documents = append(documents, `<tg-document src="tg://document?id=`+id+`"></tg-document>`)
+		case f.video:
+			media = append(media, tgbotapi.RichVideo(id, data))
+			gallery = append(gallery, `<video src="tg://video?id=`+id+`"></video>`)
+		default:
+			media = append(media, tgbotapi.RichPhoto(id, data))
+			gallery = append(gallery, `<img src="tg://photo?id=`+id+`"/>`)
+		}
+	}
+	if len(gallery) > 1 {
+		html.WriteString("<tg-collage>" + strings.Join(gallery, "") + "</tg-collage>")
+	} else {
+		html.WriteString(strings.Join(gallery, ""))
+	}
+	html.WriteString(strings.Join(documents, ""))
+
+	html.WriteString(`<p><a href="` + d.link() + `">查看原动态</a></p>`)
+	return html.String(), media
+}
+
+// sendClassic 用普通消息发送动态。Telegram 不接受图片时（过大、尺寸不符等）改为文件，仍不接受就只发文字。
+func sendClassic(group int64, d Dynamic, files []file) error {
 	if len(files) > 0 {
 		asDocument := slices.ContainsFunc(files, func(f file) bool { return f.tall })
 		err := sendFiles(group, d.Text, files, asDocument)
