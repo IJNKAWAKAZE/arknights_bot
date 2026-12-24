@@ -31,7 +31,7 @@ func QuizHandle(c *tgbotapi.Context) error {
 	c.Delete()
 
 	if param == "on" || param == "off" {
-		if !config.Arknights.IsAdmin(chatId, c.UserID()) {
+		if !c.Bot.IsAdmin(chatId, c.UserID()) {
 			return tip("无使用权限！")
 		}
 		cache.RedisSet(key, param, 0)
@@ -44,7 +44,8 @@ func QuizHandle(c *tgbotapi.Context) error {
 		return tip("云玩家检测功能已关闭！")
 	}
 
-	_, _ = config.Arknights.SendChatAction(chatId, "typing")
+	stop := c.Typing()
+	defer stop()
 
 	options := search.RandomOperators(quizOptions)
 	if len(options) < quizOptions {
@@ -109,13 +110,12 @@ func QuizHandle(c *tgbotapi.Context) error {
 			return tip("获取语音失败，请稍后再试。")
 		}
 		voiceUrl := tgbotapi.FileURL(config.Get().API.VoiceData + voiceType + voiceKey + "/cn_" + fmt.Sprintf("%03s", voiceList[rand.IntN(len(voiceList))]) + ".mp3")
-		sendVoice := tgbotapi.NewVoice(chatId, voiceUrl)
-		v, err := config.Arknights.Send(sendVoice)
+		v, err := c.Bot.Send(tgbotapi.NewVoice(chatId, voiceUrl))
 		if err != nil {
 			log.Printf("发送语音失败：%s，原因：%s", voiceUrl, err.Error())
 			return tip("获取语音失败，请稍后再试。")
 		}
-		config.Arknights.DeleteLater(chatId, v.MessageID, 5*time.Minute)
+		c.Bot.DeleteLater(chatId, v.MessageID, 5*time.Minute)
 		pollText = "听语音选择干员的正确名字"
 	}
 	poll := tgbotapi.NewPoll(chatId, pollText)
@@ -128,10 +128,10 @@ func QuizHandle(c *tgbotapi.Context) error {
 		pollOptions = append(pollOptions, v.Name)
 	}
 	poll.Options = pollOptions
-	p, err := config.Arknights.Send(poll)
+	p, err := c.Bot.Send(poll)
 	if err != nil {
 		return err
 	}
-	config.Arknights.DeleteLater(chatId, p.MessageID, 5*time.Minute)
+	c.Bot.DeleteLater(chatId, p.MessageID, 5*time.Minute)
 	return nil
 }

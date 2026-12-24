@@ -65,12 +65,9 @@ func RegulationHandle(c *tgbotapi.Context) error {
 	if err := repo.Check(repo.SetGroup(c.Message.Chat, repo.GroupRegulation, target.MessageID), c.ChatID()); err != nil {
 		return err
 	}
-	msg, err := config.Arknights.SendMarkdownV2(c.ChatID(), fmt.Sprintf("消息%s已设置为群规！", messageLink(target)))
-	if err != nil {
-		return err
-	}
-	config.Arknights.DeleteLater(c.ChatID(), msg.MessageID, config.Get().MsgDelDelay)
-	return nil
+	_, err := c.Send(fmt.Sprintf("消息%s已设置为群规！", messageLink(target)),
+		tgbotapi.WithMarkdownV2(), tgbotapi.DeleteAfter(config.Get().MsgDelDelay))
+	return err
 }
 
 // messageLink 生成指向消息的 MarkdownV2 链接

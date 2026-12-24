@@ -43,14 +43,11 @@ func Send(c *tgbotapi.Context, n Notice) error {
 	if n.NoReply {
 		opts = append(opts, tgbotapi.WithoutReply())
 	}
-	msg, err := c.Reply(n.Text, opts...)
-	if err != nil {
-		return err
-	}
 	if n.AutoClean {
-		config.Arknights.DeleteLater(msg.Chat.ID, msg.MessageID, config.Get().MsgDelDelay)
+		opts = append(opts, tgbotapi.DeleteAfter(config.Get().MsgDelDelay))
 	}
-	return nil
+	_, err := c.Reply(n.Text, opts...)
+	return err
 }
 
 // ChooseInline 用于命令没带参数的情况：删掉命令，发一个按钮让用户在当前聊天里搜索。

@@ -1,7 +1,6 @@
 package gatekeeper
 
 import (
-	"arknights_bot/config"
 	"log"
 	"strconv"
 
@@ -27,16 +26,16 @@ func RequestCallBackData(c *tgbotapi.Context) error {
 	if c.Arg(2) != p.Answer {
 		c.Alert("验证未通过")
 		auditJoin(chatId, userId, applicant.FullName(), "拒绝", "入群申请验证答错")
-		config.Arknights.DeclineChatJoinRequest(chatId, userId)
+		c.Bot.DeclineChatJoinRequest(chatId, userId)
 		log.Printf("入群验证：拒绝用户 %d（%s）加入群 %d，原因：答错", userId, applicant.FullName(), chatId)
 		return nil
 	}
 
 	c.Alert("验证通过！")
 	auditJoin(chatId, userId, applicant.FullName(), "验证通过", "入群申请验证答对")
-	config.Arknights.ApproveChatJoinRequest(chatId, userId)
+	c.Bot.ApproveChatJoinRequest(chatId, userId)
 	log.Printf("入群验证：通过用户 %d（%s）加入群 %d，原因：答对", userId, applicant.FullName(), chatId)
-	chat, err := config.Arknights.GetChatInfo(chatId)
+	chat, err := c.Bot.GetChatInfo(chatId)
 	if err != nil {
 		log.Println("获取群信息失败:", err)
 		chat.ID = chatId

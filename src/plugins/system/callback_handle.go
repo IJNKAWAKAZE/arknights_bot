@@ -1,7 +1,6 @@
 package system
 
 import (
-	"arknights_bot/config"
 	"log"
 	"strconv"
 
@@ -16,7 +15,7 @@ func Report(c *tgbotapi.Context) error {
 	}
 	chatId := c.ChatID()
 	admin := c.CallbackQuery.From
-	if !config.Arknights.IsAdminWithPermissions(chatId, admin.ID, tgbotapi.AdminCanRestrictMembers) {
+	if !c.Bot.IsAdminWithPermissions(chatId, admin.ID, tgbotapi.AdminCanRestrictMembers) {
 		return c.Alert("无使用权限！")
 	}
 
@@ -24,8 +23,8 @@ func Report(c *tgbotapi.Context) error {
 		target, _ := strconv.ParseInt(c.Arg(1), 10, 64)
 		targetMessageId, _ := strconv.ParseInt(c.Arg(2), 10, 64)
 		log.Printf("在群组 %s 用户 %s 封禁了 %d", c.CallbackQuery.Message.Chat.Title, admin.FullName(), target)
-		config.Arknights.BanChatMember(chatId, target)
-		config.Arknights.Send(tgbotapi.NewDeleteMessage(chatId, targetMessageId))
+		c.Bot.BanChatMember(chatId, target)
+		c.Bot.Send(tgbotapi.NewDeleteMessage(chatId, targetMessageId))
 	}
 	return c.Delete()
 }

@@ -1,7 +1,6 @@
 package gatekeeper
 
 import (
-	"arknights_bot/config"
 	"strconv"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
@@ -21,7 +20,7 @@ func CallBackData(c *tgbotapi.Context) error {
 
 	// 管理员手动放行或封禁
 	if choice == "PASS" || choice == "BAN" {
-		if !config.Arknights.IsAdminWithPermissions(chatId, clicker.ID, tgbotapi.AdminCanRestrictMembers) {
+		if !c.Bot.IsAdminWithPermissions(chatId, clicker.ID, tgbotapi.AdminCanRestrictMembers) {
 			return c.Alert("无使用权限！")
 		}
 		p, ok := verifySet.take(chatId, userId)
@@ -34,7 +33,7 @@ func CallBackData(c *tgbotapi.Context) error {
 			return pass(c, chatId, userId)
 		}
 		auditJoin(chatId, userId, p.Name, "封禁", "管理员手动封禁，操作人："+clicker.FullName())
-		config.Arknights.BanChatMember(chatId, userId)
+		c.Bot.BanChatMember(chatId, userId)
 		c.Delete()
 		deleteMessage(chatId, joinMessageId)
 		return c.Answer("")
@@ -66,7 +65,7 @@ func CallBackData(c *tgbotapi.Context) error {
 
 // pass 恢复发言权限并删除题目
 func pass(c *tgbotapi.Context, chatId, userId int64) error {
-	_, err := config.Arknights.UnrestrictMember(chatId, userId)
+	_, err := c.Bot.UnrestrictMember(chatId, userId)
 	c.Delete()
 	return err
 }

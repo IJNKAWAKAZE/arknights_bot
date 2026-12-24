@@ -1,7 +1,6 @@
 package system
 
 import (
-	"arknights_bot/config"
 	"arknights_bot/plugins/notice"
 	"fmt"
 	"log"
@@ -19,7 +18,7 @@ func ReportHandle(c *tgbotapi.Context) error {
 	}
 	chatId := c.ChatID()
 	target := reported.From.ID
-	if config.Arknights.IsAdmin(chatId, target) {
+	if c.Bot.IsAdmin(chatId, target) {
 		return notice.Send(c, notice.Notice{Text: "无法举报管理员！", NoReply: true, AutoClean: true})
 	}
 
@@ -27,7 +26,7 @@ func ReportHandle(c *tgbotapi.Context) error {
 	text.WriteString("被举报人：" + reported.From.Mention(tgbotapi.ModeMarkdownV2) + "\n")
 	text.WriteString("消息存放：" + messageLink(reported))
 	// 用不可见字符提及每个管理员，让他们都收到通知
-	admins, err := config.Arknights.GetChatAdministrators(tgbotapi.ChatAdministratorsConfig{
+	admins, err := c.Bot.GetChatAdministrators(tgbotapi.ChatAdministratorsConfig{
 		ChatConfig: tgbotapi.ChatConfig{ChatID: chatId},
 	})
 	if err != nil {

@@ -15,7 +15,6 @@ import (
 func HeadhuntHandle(c *tgbotapi.Context) error {
 	chatId := c.ChatID()
 	userId := c.UserID()
-	messageId := c.Message.MessageID
 	param := c.Message.CommandArguments()
 	headhuntKey := fmt.Sprintf("headhuntFlag:%d", chatId)
 	tip := func(text string) error {
@@ -23,7 +22,7 @@ func HeadhuntHandle(c *tgbotapi.Context) error {
 	}
 
 	if param != "" {
-		if !config.Arknights.IsAdmin(chatId, userId) {
+		if !c.Bot.IsAdmin(chatId, userId) {
 			return tip("无使用权限！")
 		}
 		switch param {
@@ -46,42 +45,34 @@ func HeadhuntHandle(c *tgbotapi.Context) error {
 		// 用原子自增代替“读-改-写”，避免同一用户在不同会话并发时丢失计数或突破每日上限。
 		if cache.RedisIncr(key) > int64(config.Get().Headhunt.Times) {
 			cache.RedisDecr(key)
-			config.Arknights.DeleteLater(chatId, messageId, time.Minute)
-			msg, err := config.Arknights.ReplyText(chatId, messageId, "已达到每日次数限制！")
-			if err != nil {
-				return err
-			}
-			config.Arknights.DeleteLater(chatId, msg.MessageID, time.Minute)
-			return nil
+			c.DeleteAfter(time.Minute)
+			_, err := c.Reply("已达到每日次数限制！", tgbotapi.DeleteAfter(time.Minute))
+			return err
 		}
 	}
 
-	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
+	stop := c.UploadingPhoto()
+	defer stop()
 	pic, err := render.Image("Headhunt.tmpl", headhunt(userId), render.Options{Scale: 1})
 	if err != nil {
 		log.Println("生成寻访图片失败:", err)
 		if inGroup {
 			cache.RedisDecr(key)
 		}
-		msg, err := config.Arknights.ReplyText(chatId, messageId, renderFailed)
-		if err != nil {
-			return err
-		}
-		config.Arknights.DeleteLater(chatId, msg.MessageID, 5*time.Second)
-		return nil
-	}
-	sendPhoto := tgbotapi.NewPhoto(chatId, tgbotapi.FileBytes{Bytes: pic})
-	sendPhoto.ReplyToMessageID = messageId
-	msg, err := config.Arknights.Send(sendPhoto)
-	if err != nil {
+		_, err := c.Reply(renderFailed, tgbotapi.DeleteAfter(5*time.Second))
 		return err
 	}
-	if !c.Message.Chat.IsPrivate() {
-		config.Arknights.DeleteLater(chatId, msg.MessageID, 10*time.Minute)
-		config.Arknights.DeleteLater(chatId, messageId, 10*time.Minute)
+	if !inGroup {
+		_, err = c.ReplyPhoto(tgbotapi.FileBytes{Bytes: pic})
+		return err
 	}
-	return nil
+	// 群里的寻访结果和命令 10 分钟后一起删掉
+	c.DeleteAfter(10 * time.Minute)
+	_, err = c.ReplyPhoto(tgbotapi.FileBytes{Bytes: pic}, tgbotapi.DeleteAfter(10*time.Minute))
+	return err
 }
+
+// ResetHeadhuntTimes 每天零点清空寻访次数
 func ResetHeadhuntTimes() {
 	res, ctx := cache.RedisScanKeys("headhuntTimes:*")
 	for res.Next(ctx) {
