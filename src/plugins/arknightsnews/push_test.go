@@ -26,6 +26,7 @@ func item(id string, age time.Duration, pics int) string {
 // setup 返回假 Telegram 和可修改的动态列表
 func setup(t *testing.T) (*testkit.Telegram, *[]string) {
 	items := &[]string{}
+	buvidCookie = ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, `{"code":0,"data":{"items":[%s]}}`, strings.Join(*items, ","))
 	}))
@@ -139,4 +140,47 @@ func TestClip(t *testing.T) {
 	if got := clip("ab😀", 4); got != "ab😀" {
 		t.Error(got)
 	}
+}
+
+// buvid 申请一次后反复使用；接口报错后下次重新申请
+func TestBuvidIsReused(t *testing.T) {
+	setup(t)
+	requests := map[string]int{}
+	code := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests[r.URL.Path]++
+		switch r.URL.Path {
+		case "/buvid":
+			fmt.Fprint(w, `{"code":0,"data":{"b_3":"B3","b_4":"B4"}}`)
+		case "/dynamic":
+			if r.Header.Get("Cookie") != "buvid3=B3; buvid4=B4" {
+				t.Errorf("Cookie = %q", r.Header.Get("Cookie"))
+			}
+			fmt.Fprintf(w, `{"code":%d,"data":{"items":[]}}`, code)
+		default:
+			fmt.Fprint(w, `{"code":0}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	viper.Set("api.bilibili_buvid", srv.URL+"/buvid")
+	viper.Set("api.bilibili_register_buvid", srv.URL+"/register")
+	viper.Set("api.bilibili_dynamic", srv.URL+"/dynamic")
+	config.Reload()
+	check := func(step string, buvid, register, dynamic int) {
+		t.Helper()
+		if requests["/buvid"] != buvid || requests["/register"] != register || requests["/dynamic"] != dynamic {
+			t.Errorf("%s: 请求次数 %v", step, requests)
+		}
+	}
+
+	BilibiliNews()
+	BilibiliNews()
+	BilibiliNews()
+	check("连续三次轮询", 1, 1, 3)
+
+	code = -352 // 被风控
+	BilibiliNews()
+	code = 0
+	BilibiliNews()
+	check("报错后重新申请", 2, 2, 5)
 }

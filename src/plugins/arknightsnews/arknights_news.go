@@ -75,21 +75,50 @@ type Dynamic struct {
 
 func (d Dynamic) link() string { return "https://t.bilibili.com/" + d.ID }
 
+// buvidTTL 是一对 buvid 的使用时间，到期后重新申请
+const buvidTTL = 6 * time.Hour
+
+// B站的接口要带上 buvid 这对 cookie 才能访问。申请一次后留着反复用，不必每次轮询都重新申请。
+// 动态轮询同一时间只有一个在跑，所以这里不需要加锁。
+var (
+	buvidCookie  string
+	buvidExpires time.Time
+)
+
+// getBuvidCookie 返回带 buvid 的 cookie，没有或过期时重新申请
+func getBuvidCookie() (string, error) {
+	if buvidCookie != "" && time.Now().Before(buvidExpires) {
+		return buvidCookie, nil
+	}
+	b3, b4, err := generateBuvid()
+	if err != nil {
+		return "", err
+	}
+	if err := registerBuvid(b3, b4); err != nil {
+		return "", err
+	}
+	cookie := fmt.Sprintf("buvid3=%s; buvid4=%s", b3, b4)
+	// 没拿到 buvid 时不保存，下次再申请
+	if b3 != "" {
+		buvidCookie, buvidExpires = cookie, time.Now().Add(buvidTTL)
+	}
+	return cookie, nil
+}
+
 // fetchDynamics 获取最近的动态，按发布时间从新到旧，不含置顶
 func fetchDynamics() ([]Dynamic, error) {
-	b3, b4, err := generateBuvid()
+	cookie, err := getBuvidCookie()
 	if err != nil {
 		return nil, err
 	}
-	if err := registerBuvid(b3, b4); err != nil {
-		return nil, err
-	}
-	body, err := requestBili("GET", fmt.Sprintf("buvid3=%s; buvid4=%s", b3, b4), config.Get().API.BilibiliDynamic, nil)
+	body, err := requestBili("GET", cookie, config.Get().API.BilibiliDynamic, nil)
 	if err != nil {
 		return nil, err
 	}
 	result := gjson.ParseBytes(body)
 	if code := result.Get("code").Int(); code != 0 {
+		// 被接口拒绝时，这对 buvid 可能已经失效，下次换一对新的
+		buvidCookie = ""
 		return nil, fmt.Errorf("B站接口返回 %d: %s", code, result.Get("message").String())
 	}
 	return parseDynamics(result), nil
