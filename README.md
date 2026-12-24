@@ -150,7 +150,7 @@ docker compose up -d --build
 
 > 国内服务器下载 Go 依赖慢时，可以先用代理构建：`docker compose build --build-arg GOPROXY=https://goproxy.cn,direct`，再执行 `docker compose up -d`。
 
-> 部署前请修改 `docker-compose.yaml` 中 mysql 的环境变量（`DATABASE_NAME`、`DATABASE_USER`、`DATABASE_PASSWORD`、`ROOT_PASSWORD`）和 redis 启动命令里的 `REDIS_PASSWORD`，并准备 `arknights.yaml`。
+> 部署前请修改 `docker-compose.yaml` 中 mysql/redis 的环境变量（`DATABASE_NAME`、`DATABASE_USER`、`DATABASE_PASSWORD`、`ROOT_PASSWORD`、`REDIS_PASSWORD`），并准备 `arknights.yaml`。
 
 容器挂载了以下目录/文件，修改后重启容器即可生效：
 

@@ -20,14 +20,14 @@ jobs:
     steps:
     - uses: actions/checkout@v3
 
-    - name: Check out telegram-bot-api
-      run: git clone --depth 1 https://github.com/IJNKAWAKAZE/telegram-bot-api.git "$GITHUB_WORKSPACE/../telegram-bot-api"
-
     - name: Set up Go
       uses: actions/setup-go@v4
       with:
-        go-version: '1.22.3'
+        go-version-file: 'src/go.mod'
         cache-dependency-path: "src/go.sum"
+
+    - name: Test
+      run: cd src/ && go vet ./... && go test ./...
 
     - name: Build
       run: cd src/ && go build -v ./

@@ -13,12 +13,12 @@ services:
       - ./database:/var/lib/mysql
   redis:
     container_name: redis
-    image: redis:7
+    image: bitnami/redis
     restart: always
-    # 把 REDIS_PASSWORD 换成你的密码，和 arknights.yaml 里的 redis.pwd 保持一致
-    command: redis-server --requirepass REDIS_PASSWORD --appendonly yes
+    environment:
+      REDIS_PASSWORD: 'REDIS_PASSWORD'
     volumes:
-      - redis-data:/data
+      - redis-data:/bitnami/redis/data
   arkbot:
     container_name: arkbot
     build: ./
