@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
+	"strings"
 	"sync"
 	"time"
 )
@@ -71,6 +72,8 @@ func waitSignDelay(ctx context.Context, delay time.Duration) error {
 	}
 }
 
+// signUser 给一个用户的全部角色签到，然后把需要通知的结果合成一条消息发给用户。
+// 通知模式：0 全部通知，1 只通知失败，2 只通知成功。
 func signUser(ctx context.Context, user model.UserSign,
 	signPlayer func(string, skland.Account, string) (string, bool, error),
 	notify func(int64, string)) error {
@@ -78,6 +81,13 @@ func signUser(ctx context.Context, user model.UserSign,
 	if err != nil {
 		return err
 	}
+	var results []string
+	// 中途停止时，已经签完的角色也要通知到
+	defer func() {
+		if len(results) > 0 {
+			notify(user.UserNumber, strings.Join(results, "\n\n"))
+		}
+	}()
 	for _, player := range players {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -95,21 +105,20 @@ func signUser(ctx context.Context, user model.UserSign,
 		ska.Skland.Token = ua.SklandToken
 		ska.Skland.Cred = ua.SklandCred
 		award, alreadySigned, err := signPlayer(player.Uid, ska, ua.ServerName)
-		if err != nil {
-			if user.NotifyMode == 0 || user.NotifyMode == 1 {
-				notify(user.UserNumber, fmt.Sprintf("角色 %s 签到失败!\n失败原因:%s", player.PlayerName, err))
-			}
+		switch {
+		case err != nil:
 			log.Println(player.PlayerName, err)
-			continue
-		}
-		if alreadySigned {
-			if user.NotifyMode == 0 {
-				notify(user.UserNumber, fmt.Sprintf("角色 %s 今天已经签到过了", player.PlayerName))
+			if user.NotifyMode == 0 || user.NotifyMode == 1 {
+				results = append(results, fmt.Sprintf("角色 %s 签到失败!\n失败原因:%s", player.PlayerName, err))
 			}
-			continue
-		}
-		if user.NotifyMode == 0 || user.NotifyMode == 2 {
-			notify(user.UserNumber, fmt.Sprintf("角色 %s 签到成功!\n今日奖励：%s", player.PlayerName, award))
+		case alreadySigned:
+			if user.NotifyMode == 0 {
+				results = append(results, fmt.Sprintf("角色 %s 今天已经签到过了", player.PlayerName))
+			}
+		default:
+			if user.NotifyMode == 0 || user.NotifyMode == 2 {
+				results = append(results, fmt.Sprintf("角色 %s 签到成功!\n今日奖励：%s", player.PlayerName, award))
+			}
 		}
 	}
 	return nil

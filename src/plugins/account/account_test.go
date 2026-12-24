@@ -4,6 +4,7 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/internal/testkit"
 	"arknights_bot/plugins/skland"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -102,5 +103,43 @@ func TestUnbindDeletesUnusedCredentials(t *testing.T) {
 				t.Errorf("执行的语句:\n%s", got)
 			}
 		})
+	}
+}
+
+// 选完服务器后发获取 token 的说明：只展开选中的服务器；富消息被拒绝时发原来的文字说明
+func TestTokenGuide(t *testing.T) {
+	tg := testkit.NewTelegram(t)
+	config.Arknights.Callback("chooseServer", ChooseServer)
+	testkit.Feed(t, testkit.Click(user, user, "chooseServer,国际服,setToken"))
+	sent := tg.Calls("sendRichMessage")
+	if len(sent) != 1 {
+		t.Fatalf("应当发一条富消息: %v", tg.Calls(""))
+	}
+	var message struct {
+		Html string `json:"html"`
+	}
+	if err := json.Unmarshal([]byte(sent[0].Form.Get("rich_message")), &message); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(message.Html, "<details open><summary>国际服</summary>") || !strings.Contains(message.Html, "<details><summary>国服</summary>") {
+		t.Errorf("应当只展开国际服: %s", message.Html)
+	}
+	if !strings.Contains(sent[0].Form.Get("reply_markup"), "web-api.skport.com") {
+		t.Errorf("按钮: %s", sent[0].Form.Get("reply_markup"))
+	}
+	if !config.Arknights.HasWaitMessage(user) {
+		t.Error("应当开始等待用户发送 token")
+	}
+
+	tg.Reset()
+	tg.Reply = func(c testkit.Call) string {
+		if c.Method == "sendRichMessage" {
+			return testkit.Fail(400, "Bad Request")
+		}
+		return ""
+	}
+	testkit.Feed(t, testkit.Click(user, user, "chooseServer,国服,setToken"))
+	if texts := tg.Calls("sendMessage"); len(texts) != 1 || !strings.Contains(texts[0].Form.Get("text"), "如何获取 Token") {
+		t.Errorf("富消息被拒绝时应当发原来的说明: %v", tg.Calls(""))
 	}
 }

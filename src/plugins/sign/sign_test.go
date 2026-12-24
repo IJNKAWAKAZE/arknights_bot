@@ -184,18 +184,25 @@ func TestAutoSignNotifyModes(t *testing.T) {
 	for mode, expected := range want {
 		setup(t, &fakeData{players: players}, results)
 		var notified []string
+		messages := 0
 		notify := func(id int64, text string) {
 			if id != user {
 				t.Errorf("通知发给了 %d", id)
 			}
-			// 只留 "甲 签到成功" 这样的开头，方便比较
-			text = strings.TrimPrefix(text, "角色 ")
-			text, _, _ = strings.Cut(text, "!")
-			notified = append(notified, text)
+			messages++
+			// 一条消息里每个角色一段，只留 "甲 签到成功" 这样的开头，方便比较
+			for _, result := range strings.Split(text, "\n\n") {
+				result = strings.TrimPrefix(result, "角色 ")
+				result, _, _ = strings.Cut(result, "!")
+				notified = append(notified, result)
+			}
 		}
 		err := signUser(context.Background(), model.UserSign{UserNumber: user, NotifyMode: mode}, signGamePlayer, notify)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if messages != 1 {
+			t.Errorf("通知模式 %d: 发了 %d 条消息，应当合成 1 条", mode, messages)
 		}
 		if got := strings.Join(notified, " / "); got != expected {
 			t.Errorf("通知模式 %d: 通知了 %q，应为 %q", mode, got, expected)

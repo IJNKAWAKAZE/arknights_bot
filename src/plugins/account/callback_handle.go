@@ -62,8 +62,30 @@ func ChooseServer(c *tgbotapi.Context) error {
 		Row(tgbotapi.URLBtn("🌏 森空岛登录", "https://www.skland.com"), tgbotapi.URLBtn("🔑 获取国服 Token", "https://web-api.skland.com/account/info/hg")).
 		Row(tgbotapi.URLBtn("🌍 森空港登录", "https://www.skport.com"), tgbotapi.URLBtn("🔑 获取国际服 Token", "https://web-api.skport.com/cookie_store/account_token"))
 	c.Wait(waitKey, serverName)
-	c.Send(tokenGuide, tgbotapi.WithKeyboard(kb), tgbotapi.WithMarkdownV2())
+	// 先用富消息发：两个服务器的步骤各自折叠，只展开用户选的那个。Telegram 不接受时发原来的说明。
+	if _, err := c.SendRich(richTokenGuide(serverName), nil, tgbotapi.WithKeyboard(kb)); tgbotapi.IsBadRequest(err) {
+		c.Send(tokenGuide, tgbotapi.WithKeyboard(kb), tgbotapi.WithMarkdownV2())
+	}
 	return c.Delete()
+}
+
+// richTokenGuide 生成获取 token 的说明，serverName 是用户选的服务器（国服 或 国际服）
+func richTokenGuide(serverName string) string {
+	steps := func(server, site string) string {
+		open := ""
+		if server == serverName {
+			open = " open"
+		}
+		return "<details" + open + "><summary>" + server + "</summary><ol>" +
+			"<li>前往" + site + "登录</li>" +
+			"<li>打开下方「获取" + server + " Token」按钮</li>" +
+			"<li>复制 <code>content</code> 中的 token</li>" +
+			"</ol></details>"
+	}
+	return "<h3>🔑 如何获取 Token</h3>" +
+		steps("国服", "森空岛") +
+		steps("国际服", "森空港") +
+		"<p>请直接发送 token，或使用 /cancel 取消</p>"
 }
 
 // ChoosePlayer 选择绑定角色。回调数据：bind,<uid>
