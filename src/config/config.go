@@ -65,6 +65,9 @@ type Config struct {
 	Telegraph struct {
 		Token string
 	}
+	OCR struct {
+		Key string // ocr.space 的 API key，为空时用公共演示 key（所有人共用，很容易被限流）
+	} `mapstructure:"ocr"`
 	Headhunt struct {
 		Times    int // 每日寻访次数限制
 		UpWeight int `mapstructure:"up_weight"`

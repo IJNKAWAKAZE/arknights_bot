@@ -5,6 +5,7 @@ import (
 	"arknights_bot/utils/httpx"
 	"arknights_bot/utils/localassets"
 	"bytes"
+	"errors"
 	"fmt"
 	"github.com/mxschmitt/playwright-go"
 	"github.com/tidwall/gjson"
@@ -410,52 +411,62 @@ func imageSource(url string) (io.ReadCloser, string, error) {
 	return resp.Body, resp.Header.Get("Content-Type"), nil
 }
 
-// OCR OCR识别
-func OCR(file io.Reader, lang, engine, sep string) ([]string, error) {
+// ErrOCRBusy 表示 OCR 服务限流了，过一会儿才能再用
+var ErrOCRBusy = errors.New("OCR 服务请求太频繁")
+
+// ocrAddr 是 ocr.space 的识别接口，测试时指向本地的假服务器
+var ocrAddr = "https://api.ocr.space/parse/image"
+
+// OCR 识别图片里的文字，返回识别出的全部文字。
+// lang 是语言（chs 简体中文、jpn 日文），engine 是 ocr.space 的识别引擎编号。
+func OCR(file io.Reader, lang, engine string) (string, error) {
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
 	part, err := writer.CreateFormFile("file", "test.png")
 	if err != nil {
-		log.Println("创建文件失败")
-		return nil, err
+		return "", err
 	}
 	if _, err := io.Copy(part, file); err != nil {
-		return nil, err
+		return "", err
 	}
 	writer.WriteField("language", lang)
 	writer.WriteField("FileType", ".Auto")
 	writer.WriteField("OCREngine", engine)
 	writer.Close()
-	request, err := http.NewRequest("POST", "https://api.ocr.space/parse/image", body)
+	request, err := http.NewRequest("POST", ocrAddr, body)
 	if err != nil {
-		log.Println(err)
-		return nil, err
+		return "", err
+	}
+	key := config.Get().OCR.Key
+	if key == "" {
+		key = "helloworld" // 公共演示 key
 	}
 	request.Header.Set("Content-Type", writer.FormDataContentType())
-	request.Header.Add("Apikey", "helloworld")
-	client := &http.Client{Timeout: 10 * time.Second}
+	request.Header.Set("Apikey", key)
+	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(request)
 	if err != nil {
-		log.Println("ocr失败")
-		return nil, err
+		return "", err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("OCR状态码 %d", resp.StatusCode)
-	}
 	read, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, err
-	}
-	if !gjson.ValidBytes(read) {
-		return nil, fmt.Errorf("OCR响应不是有效JSON")
+		return "", err
 	}
 	result := gjson.ParseBytes(read)
-	if result.Get("IsErroredOnProcessing").Bool() {
-		return nil, fmt.Errorf("OCR识别失败: %s", result.Get("ErrorMessage").String())
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return "", fmt.Errorf("%w: %s", ErrOCRBusy, result.Get("error").String())
 	}
-	log.Println("识别结果：", result.String())
-	return strings.Split(result.Get("ParsedResults.0.ParsedText").String(), sep), nil
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("OCR状态码 %d: %s", resp.StatusCode, result.Get("error").String())
+	}
+	if !gjson.ValidBytes(read) {
+		return "", errors.New("OCR响应不是有效JSON")
+	}
+	if result.Get("IsErroredOnProcessing").Bool() {
+		return "", fmt.Errorf("OCR识别失败: %s", result.Get("ErrorMessage").String())
+	}
+	return result.Get("ParsedResults.0.ParsedText").String(), nil
 }
 
 // CreateTelegraphPage 仅在 API 响应成功且包含页面地址时返回该地址。
