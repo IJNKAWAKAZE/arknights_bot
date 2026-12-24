@@ -63,7 +63,6 @@ func Serve() {
 	// 普通
 	b.Group(Async).Command("help", system.HelpHandle)
 	b.Group(Async).Command("ping", system.PingHandle)
-	b.Group(Async).Command("tag", system.TagHandle)
 	b.Group(Async).Command("sign", sign.SignHandle)
 	b.Group(Async).Command("ap", apremind.ApHandle)
 	b.Group(Async).Command("state", player.StateHandle)

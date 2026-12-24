@@ -36,7 +36,6 @@
 | --- | --- |
 | `/help` | 查看使用说明 |
 | `/ping` | 存活测试 |
-| `/tag` | 自定义群标签 |
 | `/sign` | 森空岛签到（`auto` 开启自动签到 / `stop` 关闭 / `notify_all` / `notify_fail` / `notify_success` 设置通知模式） |
 | `/ap` | 理智提醒（`on` / `off` / `thr [1-100]` 设置阈值） |
 | `/state` | 查看账号当前状态 |
