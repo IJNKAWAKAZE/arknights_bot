@@ -21,7 +21,6 @@ api:
   bilibili_buvid: https://api.bilibili.com/x/frontend/finger/spi
   bilibili_register_buvid: https://api.bilibili.com/x/internal/gaia-gateway/ExClimbWuzhi
   bilibili_dynamic: https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space?offset=&host_mid=161775300&timezone_offset=-480&features=itemOpusStyle,listOnly
-  telegraph: https://api.telegra.ph/createPage
   skin_table: https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/excel/skin_table.json
   nation_table: https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/art/handbookpos_table.json
   item_table: https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/excel/item_table.json
@@ -63,9 +62,6 @@ local_assets:
   # 素材下载并发数与单张图片的最大尝试次数
   concurrency: 4
   retry: 3
-
-telegraph:
-  token: d3b25feccb89e508a9114afb82aa421fe2a9712b963b387cc5ad71e58722
 
 headhunt:
   # 每日寻访次数限制

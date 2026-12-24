@@ -3,19 +3,16 @@ package skin
 import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/notice"
-	"arknights_bot/utils/media"
 	"arknights_bot/utils/model"
 	"arknights_bot/utils/search"
-	"fmt"
 	"log"
 	"strings"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/tidwall/sjson"
 )
 
 // SkinHandle 干员皮肤查询：把全部立绘和皮肤放在一条富消息里，以幻灯片显示。
-// Telegram 不接受富消息时，退回原来的做法：做成一个 Telegraph 页面，回复页面链接。
+// Telegram 不接受富消息时，改成用相册发送。
 func SkinHandle(c *tgbotapi.Context) error {
 	name := c.Message.CommandArguments()
 	if name == "" {
@@ -34,8 +31,8 @@ func SkinHandle(c *tgbotapi.Context) error {
 	if err == nil || !tgbotapi.IsBadRequest(err) {
 		return err
 	}
-	log.Printf("%s 的皮肤作为富消息发送失败，改用 Telegraph：%v", operator.Name, err)
-	return replyTelegraph(c, operator)
+	log.Printf("%s 的皮肤作为富消息发送失败，改用相册：%v", operator.Name, err)
+	return replyAlbum(c, operator)
 }
 
 // skinSlideshow 生成皮肤幻灯片的富消息内容。图片直接用图床的地址，由 Telegram 去取。
@@ -45,9 +42,17 @@ func skinSlideshow(operator model.Operator) string {
 		skins = skins[:tgbotapi.MaxRichMessageMedia]
 	}
 	var images strings.Builder
-	var names []string
 	for _, skin := range skins {
 		images.WriteString(`<img src="` + tgbotapi.EscapeHTML(skin.Url) + `"/>`)
+	}
+	return "<tg-slideshow>" + images.String() +
+		"<figcaption>" + tgbotapi.EscapeHTML(skinCaption(operator)) + "</figcaption></tg-slideshow>"
+}
+
+// skinCaption 是图片下面的说明：干员名和各个皮肤的名字
+func skinCaption(operator model.Operator) string {
+	var names []string
+	for _, skin := range operator.Skins {
 		if skin.Name != "" {
 			names = append(names, skin.Name)
 		}
@@ -56,29 +61,18 @@ func skinSlideshow(operator model.Operator) string {
 	if len(names) > 0 {
 		caption += "和皮肤：" + strings.Join(names, "、")
 	}
-	return "<tg-slideshow>" + images.String() +
-		"<figcaption>" + tgbotapi.EscapeHTML(caption) + "</figcaption></tg-slideshow>"
+	return caption
 }
 
-// replyTelegraph 把皮肤图做成一个 Telegraph 页面（每个皮肤一个标题加一张图），回复页面链接
-func replyTelegraph(c *tgbotapi.Context, operator model.Operator) error {
-	content := "[]"
+// replyAlbum 把立绘和皮肤作为相册发送，超过十张时 SDK 会自动拆成几个相册
+func replyAlbum(c *tgbotapi.Context, operator model.Operator) error {
+	var files []tgbotapi.RequestFileData
 	for _, skin := range operator.Skins {
-		if skin.Name != "" {
-			title, _ := sjson.Set("{}", "tag", "h4")
-			title, _ = sjson.Set(title, "children", []string{skin.Name})
-			content, _ = sjson.SetRaw(content, "-1", title)
-		}
-		img, _ := sjson.Set("", "attrs.src", skin.Url)
-		img, _ = sjson.Set(img, "tag", "img")
-		content, _ = sjson.SetRaw(content, "-1", img)
+		files = append(files, tgbotapi.FileURL(skin.Url))
 	}
-	title := operator.Name + "的皮肤"
-	skinUrl, err := media.CreateTelegraphPage(content, title)
-	if err != nil {
-		_ = notice.Tip(c, "生成皮肤页面失败，请稍后重试。")
+	if _, err := c.ReplyAlbum(files, tgbotapi.WithCaption(skinCaption(operator))); err != nil {
+		_ = notice.Tip(c, "发送皮肤图片失败，请稍后重试。")
 		return err
 	}
-	_, err = c.Reply(fmt.Sprintf("[%s](%s)", tgbotapi.EscapeMarkdownV2(title), skinUrl), tgbotapi.WithMarkdownV2())
-	return err
+	return nil
 }

@@ -468,37 +468,3 @@ func OCR(file io.Reader, lang, engine string) (string, error) {
 	}
 	return result.Get("ParsedResults.0.ParsedText").String(), nil
 }
-
-// CreateTelegraphPage 仅在 API 响应成功且包含页面地址时返回该地址。
-func CreateTelegraphPage(content, title string) (string, error) {
-	request, err := http.NewRequest(http.MethodGet, config.Get().API.Telegraph, nil)
-	if err != nil {
-		return "", err
-	}
-	params := request.URL.Query()
-	params.Set("access_token", config.Get().Telegraph.Token)
-	params.Set("title", title)
-	params.Set("content", content)
-	request.URL.RawQuery = params.Encode()
-	response, err := httpx.Do(request)
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		return "", err
-	}
-	if !gjson.ValidBytes(body) {
-		return "", fmt.Errorf("Telegraph响应不是有效JSON")
-	}
-	result := gjson.ParseBytes(body)
-	if !result.Get("ok").Bool() {
-		return "", fmt.Errorf("Telegraph创建失败: %s", result.Get("error").String())
-	}
-	url := result.Get("result.url").String()
-	if url == "" {
-		return "", fmt.Errorf("Telegraph未返回页面地址")
-	}
-	return url, nil
-}

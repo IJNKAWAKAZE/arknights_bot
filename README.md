@@ -175,7 +175,6 @@ docker compose up -d --build
 | `mysql.dsn` | MySQL/MariaDB 连接串 |
 | `redis.addr` / `pwd` / `db` / `pool_size` | Redis 配置 |
 | `http.host` / `port` | Web 服务监听地址与端口（只供本机的截图浏览器访问，默认监听 `127.0.0.1`，一般不需要修改） |
-| `telegraph.token` | Telegraph 页面 token（用于举报内容） |
 | `headhunt.*` | 寻访模拟卡池配置（每日次数、UP 与各星级干员池） |
 | `recruit.*` | 公招标签与缺失干员映射 |
 | `enemy_name` | 敌人名称映射 |

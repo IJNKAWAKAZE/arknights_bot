@@ -32,7 +32,6 @@ type Config struct {
 		BilibiliBuvid         string `mapstructure:"bilibili_buvid"`
 		BilibiliRegisterBuvid string `mapstructure:"bilibili_register_buvid"`
 		BilibiliDynamic       string `mapstructure:"bilibili_dynamic"`
-		Telegraph             string
 		SkinTable             string `mapstructure:"skin_table"`
 		NationTable           string `mapstructure:"nation_table"`
 		ItemTable             string `mapstructure:"item_table"`
@@ -62,9 +61,6 @@ type Config struct {
 		Concurrency    int
 		Retry          int
 	} `mapstructure:"local_assets"`
-	Telegraph struct {
-		Token string
-	}
 	OCR struct {
 		Key string // ocr.space 的 API key，为空时用公共演示 key（所有人共用，很容易被限流）
 	} `mapstructure:"ocr"`
