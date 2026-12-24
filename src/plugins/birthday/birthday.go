@@ -3,68 +3,103 @@ package birthday
 import (
 	"arknights_bot/config"
 	"arknights_bot/utils/cache"
-	mediautil "arknights_bot/utils/media"
+	"arknights_bot/utils/media"
 	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"encoding/json"
 	"fmt"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"log"
-	"slices"
+	"os"
+	"strings"
 	"time"
+
+	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
 
-func Birthday() {
-	var operators []model.Operator
-	now := time.Now()
-	_, month, day := now.Date()
-	list := cache.RedisGet(fmt.Sprintf("birthday:%d月%d日", month, day))
-	json.Unmarshal([]byte(list), &operators)
-	// 没有立绘的干员无法配图
-	operators = slices.DeleteFunc(operators, func(o model.Operator) bool { return len(o.Skins) == 0 })
+const template = "很抱歉打断您的浏览🖐\n今天是%s的生日，把这条消息转发在五个群，%s就会从泰拉飞到你家来陪你，我试过了没有用，还会被群友骂舟批，但是今天真的是%s的生日。"
 
-	// 存在过生日干员
-	template := "很抱歉打断您的浏览🖐\n今天是%s的生日，把这条消息转发在五个群，%s就会从泰拉飞到你家来陪你，我试过了没有用，还会被群友骂舟批，但是今天真的是%s的生日。"
+const frostNovaCaption = "很抱歉打断您的浏览🖐\n今天是霜星的上岛纪念日，把这条消息转发在五个群，霜星就会上岛来陪你，我试过了没有用，还会被群友骂舟批，但是今天真的是霜星上岛纪念日。"
+
+// 下载图片和取当前时间，测试时替换
+var (
+	getImage = media.GetImg
+	now      = time.Now
+)
+
+// Birthday 给开启了生日推送的群发送今天过生日的干员
+func Birthday() {
 	groups, err := repo.GetBirthdayGroups()
 	if err != nil {
 		log.Println("查询生日推送群失败:", err)
 		return
 	}
-	for _, group := range groups {
-		if month == time.December && day == 24 {
-			sendPhoto := tgbotapi.NewPhoto(group, tgbotapi.FilePath("./assets/common/FrostNova.jpg"))
-			sendPhoto.Caption = "很抱歉打断您的浏览🖐\n今天是霜星的上岛纪念日，把这条消息转发在五个群，霜星就会上岛来陪你，我试过了没有用，还会被群友骂舟批，但是今天真的是霜星上岛纪念日。"
-			if _, err := config.Arknights.Send(sendPhoto); err != nil {
-				log.Println("发送生日祝福失败:", group, err)
-			}
-		}
-		if len(operators) == 1 {
-			name := operators[0].Name
-			sendPhoto := tgbotapi.NewPhoto(group, tgbotapi.FileBytes{Bytes: mediautil.GetImg(operators[0].Skins[0].Url)})
-			sendPhoto.Caption = fmt.Sprintf(template, name, name, name)
-			if _, err := config.Arknights.Send(sendPhoto); err != nil {
-				log.Println("发送生日祝福失败:", group, err)
-			}
-		} else if len(operators) > 1 {
-			var mediaGroup tgbotapi.MediaGroupConfig
-			var media []interface{}
-			mediaGroup.ChatID = group
-			var text string
-			for i, operator := range operators {
-				var inputPhoto tgbotapi.InputMediaPhoto
-				inputPhoto.Media = tgbotapi.FileBytes{Bytes: mediautil.GetImg(operator.Skins[0].Url)}
-				inputPhoto.Type = "photo"
-				text += operator.Name + "、"
-				if i == len(operators)-1 {
-					text = text[:len(text)-3]
-					inputPhoto.Caption = fmt.Sprintf(template, text, text, text)
-				}
-				media = append(media, inputPhoto)
-			}
-			mediaGroup.Media = media
-			if _, err := config.Arknights.SendMediaGroup(mediaGroup); err != nil {
-				log.Println("发送生日祝福失败:", group, err)
-			}
+	if len(groups) == 0 {
+		return
+	}
+	_, month, day := now().Date()
+
+	// 12 月 24 日是霜星的上岛纪念日
+	if month == time.December && day == 24 {
+		pic, err := os.ReadFile("./assets/common/FrostNova.jpg")
+		if err != nil {
+			log.Println("读取霜星图片失败:", err)
+		} else {
+			sendToGroups(groups, []tgbotapi.RequestFileData{tgbotapi.FileBytes{Bytes: pic}}, frostNovaCaption)
 		}
 	}
+
+	var operators []model.Operator
+	json.Unmarshal([]byte(cache.RedisGet(fmt.Sprintf("birthday:%d月%d日", month, day))), &operators)
+	var names []string
+	var files []tgbotapi.RequestFileData
+	for _, operator := range operators {
+		// 没有立绘或立绘下载不到的干员无法配图
+		if len(operator.Skins) == 0 {
+			continue
+		}
+		pic := getImage(operator.Skins[0].Url)
+		if len(pic) == 0 {
+			log.Println("生日祝福：下载立绘失败:", operator.Name)
+			continue
+		}
+		names = append(names, operator.Name)
+		files = append(files, tgbotapi.FileBytes{Bytes: pic})
+	}
+	if len(files) == 0 {
+		return
+	}
+	name := strings.Join(names, "、")
+	sendToGroups(groups, files, fmt.Sprintf(template, name, name, name))
+}
+
+// sendToGroups 把同一组图片发到每个群。
+// 图片只上传一次：第一个群发送成功后记下 Telegram 返回的 file_id，后面的群直接用它发。
+func sendToGroups(groups []int64, files []tgbotapi.RequestFileData, caption string) {
+	uploaded := false
+	for _, group := range groups {
+		messages, err := config.Arknights.SendAlbumTo(group, files, tgbotapi.WithCaption(caption))
+		if err != nil {
+			log.Println("发送生日祝福失败:", group, err)
+			continue
+		}
+		if uploaded {
+			continue
+		}
+		if ids := photoFileIDs(messages); len(ids) == len(files) {
+			files = ids
+			uploaded = true
+		}
+	}
+}
+
+// photoFileIDs 取出每条消息里图片的 file_id（一张图有多个尺寸，取最大的那个）
+func photoFileIDs(messages []tgbotapi.Message) []tgbotapi.RequestFileData {
+	var ids []tgbotapi.RequestFileData
+	for _, message := range messages {
+		if len(message.Photo) == 0 {
+			continue
+		}
+		ids = append(ids, tgbotapi.FileID(message.Photo[len(message.Photo)-1].FileID))
+	}
+	return ids
 }
