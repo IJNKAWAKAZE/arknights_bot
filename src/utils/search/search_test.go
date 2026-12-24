@@ -3,6 +3,7 @@ package search
 import (
 	"arknights_bot/config"
 	"arknights_bot/internal/testkit"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -67,6 +68,16 @@ func TestGetOperatorsByName(t *testing.T) {
 	if got := names("天"); got != "能天使" {
 		t.Errorf(`搜索"天": %s`, got)
 	}
+	// 拼音也能搜，写一部分就行
+	if got := names("tians"); got != "能天使" {
+		t.Errorf(`搜索"tians": %s`, got)
+	}
+	if got := names("YUE"); got != "重岳" {
+		t.Errorf(`搜索"YUE": %s`, got)
+	}
+	if got := names("a"); got != "能天使,阿米娅" {
+		t.Errorf(`搜索"a": %s`, got)
+	}
 	// 没输入关键字时不列出干员
 	if got := names(""); got != "" {
 		t.Errorf("空关键字: %s", got)
@@ -110,5 +121,25 @@ func TestEnemyDataKeptWhenReloadFails(t *testing.T) {
 	}
 	if GetOperatorByName("阿米娅").Name == "" {
 		t.Error("干员数据应当照常加载")
+	}
+}
+
+// 结果太多时只返回前 50 个，名字里直接包含关键字的排在前面
+func TestGetOperatorsByNameLimit(t *testing.T) {
+	loadData(t, http.StatusOK)
+	var list []string
+	for i := 0; i < 80; i++ {
+		list = append(list, fmt.Sprintf(`{"name":"安%d"}`, i))
+	}
+	list = append(list, `{"name":"AN-94"}`)
+	config.GoRedis.Set(config.GoRedis.Context(), "operatorList", "["+strings.Join(list, ",")+"]", 0)
+	SetDataNeedUpdate()
+
+	found := GetOperatorsByName("an")
+	if len(found) != 50 {
+		t.Fatalf("返回了 %d 个", len(found))
+	}
+	if found[0].Name != "AN-94" {
+		t.Errorf("名字匹配的应当排在最前面，现在是 %s", found[0].Name)
 	}
 }
