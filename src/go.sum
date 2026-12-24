@@ -191,6 +191,8 @@ github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261216062459-57b3e5cb45c8 h1:
 github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261216062459-57b3e5cb45c8/go.mod h1:jXTw4A2ySR+sof3J4R/ODl99MwFqeoXbWyyhWACGh+E=
 github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224041308-62ee40ac1646 h1:FPgJlq6PlBoLbE2GDbKh1vCPxkSyWiwDDqX0llhNwII=
 github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224041308-62ee40ac1646/go.mod h1:jXTw4A2ySR+sof3J4R/ODl99MwFqeoXbWyyhWACGh+E=
+github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224044421-87a6709fa127 h1:mYfbKn9P+nql4BGrYr9BZ6r/aVLSHb5sNWZhQu6kPQo=
+github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224044421-87a6709fa127/go.mod h1:jXTw4A2ySR+sof3J4R/ODl99MwFqeoXbWyyhWACGh+E=
 github.com/jinzhu/inflection v1.0.0 h1:K317FqzuhWc8YvSVlFMCCUb36O/S9MCKRDI7QkRKD/E=
 github.com/jinzhu/inflection v1.0.0/go.mod h1:h+uFLlag+Qp1Va5pdKtLDYj+kHp5pxUVkryuEj+Srlc=
 github.com/jinzhu/now v1.1.4/go.mod h1:d3SSVoowX0Lcu0IBviAWJpolVfI5UJVZZ7cO71lE/z8=

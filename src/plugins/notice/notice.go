@@ -3,8 +3,8 @@ package notice
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
+	"time"
 )
 
 // Notice 是一条提示
@@ -28,7 +28,7 @@ func Brief(c *tgbotapi.Context, text string) error {
 
 // CleanCommand 在 5 秒后删除触发命令的消息
 func CleanCommand(c *tgbotapi.Context) {
-	messagecleaner.AddDelQueue(c.ChatID(), c.Msg().MessageID, 5)
+	c.DeleteAfter(5 * time.Second)
 }
 
 // Send 发送提示
@@ -48,7 +48,7 @@ func Send(c *tgbotapi.Context, n Notice) error {
 		return err
 	}
 	if n.AutoClean {
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
+		config.Arknights.DeleteLater(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
 	}
 	return nil
 }

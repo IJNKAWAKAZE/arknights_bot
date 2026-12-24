@@ -2,7 +2,6 @@ package gatekeeper
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/utils/repo"
 	"errors"
 	"fmt"
@@ -74,6 +73,6 @@ func sendWelcome(chat *tgbotapi.Chat, user *tgbotapi.User) error {
 	if err != nil {
 		return err
 	}
-	messagecleaner.AddDelQueue(chat.ID, msg.MessageID, 3600)
+	config.Arknights.DeleteLater(chat.ID, msg.MessageID, time.Hour)
 	return nil
 }

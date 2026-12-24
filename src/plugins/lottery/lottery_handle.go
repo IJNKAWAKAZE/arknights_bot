@@ -1,7 +1,7 @@
 package lottery
 
 import (
-	"arknights_bot/plugins/messagecleaner"
+	"arknights_bot/config"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/model"
 	"arknights_bot/utils/render"
@@ -151,7 +151,7 @@ func LotteryDetailHandle(c *tgbotapi.Context) error {
 	if err != nil {
 		return err
 	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, 60)
+	config.Arknights.DeleteLater(msg.Chat.ID, msg.MessageID, time.Minute)
 	return nil
 }
 

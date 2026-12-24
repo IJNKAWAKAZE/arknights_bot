@@ -2,7 +2,6 @@ package enemy
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/cache"
 	"arknights_bot/utils/render"
@@ -39,7 +38,7 @@ func EnemyHandle(c *tgbotapi.Context) error {
 
 	enemy := ParseEnemy(name)
 	if enemy.Name == "" {
-		messagecleaner.AddDelQueue(c.ChatID(), c.Message.MessageID, config.MsgDelDelay)
+		c.DeleteAfter(config.MsgDelDelay)
 		return notice.Brief(c, "未查询到此敌人，请输入正确的敌人名称。")
 	}
 	pic, err := render.Image("Enemy.tmpl", enemy, render.Options{Scale: 1.5})

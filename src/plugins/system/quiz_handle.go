@@ -2,7 +2,6 @@ package system
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/cache"
 	"arknights_bot/utils/httpx"
@@ -15,6 +14,7 @@ import (
 	"log"
 	"math/rand/v2"
 	"strings"
+	"time"
 )
 
 // quizOptions 是每道题的选项数
@@ -116,7 +116,7 @@ func QuizHandle(c *tgbotapi.Context) error {
 			log.Printf("发送语音失败：%s，原因：%s", voiceUrl, err.Error())
 			return tip("获取语音失败，请稍后再试。")
 		}
-		messagecleaner.AddDelQueue(chatId, v.MessageID, 300)
+		config.Arknights.DeleteLater(chatId, v.MessageID, 5*time.Minute)
 		pollText = "听语音选择干员的正确名字"
 	}
 	poll := tgbotapi.NewPoll(chatId, pollText)
@@ -133,6 +133,6 @@ func QuizHandle(c *tgbotapi.Context) error {
 	if err != nil {
 		return err
 	}
-	messagecleaner.AddDelQueue(chatId, p.MessageID, 300)
+	config.Arknights.DeleteLater(chatId, p.MessageID, 5*time.Minute)
 	return nil
 }

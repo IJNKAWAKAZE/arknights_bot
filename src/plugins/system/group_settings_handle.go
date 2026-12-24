@@ -2,7 +2,6 @@ package system
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
@@ -70,7 +69,7 @@ func RegulationHandle(c *tgbotapi.Context) error {
 	if err != nil {
 		return err
 	}
-	messagecleaner.AddDelQueue(c.ChatID(), msg.MessageID, config.MsgDelDelay)
+	config.Arknights.DeleteLater(c.ChatID(), msg.MessageID, config.MsgDelDelay)
 	return nil
 }
 

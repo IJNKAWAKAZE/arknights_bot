@@ -7,9 +7,11 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"time"
 )
 
-var MsgDelDelay float64
+// MsgDelDelay 是提示类消息自动删除前保留的时间
+var MsgDelDelay time.Duration
 var HeadhuntTimes int
 
 // DataMu 保护以下配置数据的并发读写（viper 热更新时写入）
@@ -68,7 +70,7 @@ func watchConfig() {
 func initData() {
 	DataMu.Lock()
 	defer DataMu.Unlock()
-	MsgDelDelay = viper.GetFloat64("bot.msg_del_delay")
+	MsgDelDelay = time.Duration(viper.GetFloat64("bot.msg_del_delay") * float64(time.Second))
 	HeadhuntTimes = viper.GetInt("headhunt.times")
 	PoolUP[7] = viper.GetString("headhunt.pool_up_6_1")
 	PoolUP[6] = viper.GetString("headhunt.pool_up_6")

@@ -2,13 +2,13 @@ package system
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/cache"
 	"arknights_bot/utils/render"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"log"
+	"time"
 )
 
 // HeadhuntHandle 寻访模拟
@@ -46,12 +46,12 @@ func HeadhuntHandle(c *tgbotapi.Context) error {
 		// 用原子自增代替“读-改-写”，避免同一用户在不同会话并发时丢失计数或突破每日上限。
 		if cache.RedisIncr(key) > int64(config.HeadhuntTimes) {
 			cache.RedisDecr(key)
-			messagecleaner.AddDelQueue(chatId, messageId, 60)
+			config.Arknights.DeleteLater(chatId, messageId, time.Minute)
 			msg, err := config.Arknights.ReplyText(chatId, messageId, "已达到每日次数限制！")
 			if err != nil {
 				return err
 			}
-			messagecleaner.AddDelQueue(chatId, msg.MessageID, 60)
+			config.Arknights.DeleteLater(chatId, msg.MessageID, time.Minute)
 			return nil
 		}
 	}
@@ -67,7 +67,7 @@ func HeadhuntHandle(c *tgbotapi.Context) error {
 		if err != nil {
 			return err
 		}
-		messagecleaner.AddDelQueue(chatId, msg.MessageID, 5)
+		config.Arknights.DeleteLater(chatId, msg.MessageID, 5*time.Second)
 		return nil
 	}
 	sendPhoto := tgbotapi.NewPhoto(chatId, tgbotapi.FileBytes{Bytes: pic})
@@ -77,8 +77,8 @@ func HeadhuntHandle(c *tgbotapi.Context) error {
 		return err
 	}
 	if !c.Message.Chat.IsPrivate() {
-		messagecleaner.AddDelQueue(chatId, msg.MessageID, 600)
-		messagecleaner.AddDelQueue(chatId, messageId, 600)
+		config.Arknights.DeleteLater(chatId, msg.MessageID, 10*time.Minute)
+		config.Arknights.DeleteLater(chatId, messageId, 10*time.Minute)
 	}
 	return nil
 }

@@ -2,7 +2,7 @@ package system
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
+	"time"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"github.com/spf13/viper"
@@ -14,10 +14,10 @@ func PingHandle(c *tgbotapi.Context) error {
 	sticker := tgbotapi.NewSticker(chatId, tgbotapi.FileID(viper.GetString("sticker.ping")))
 	sticker.ReplyToMessageID = c.Message.MessageID
 	msg, err := c.Bot.Send(sticker)
-	messagecleaner.AddDelQueue(chatId, c.Message.MessageID, 5)
+	config.Arknights.DeleteLater(chatId, c.Message.MessageID, 5*time.Second)
 	if err != nil {
 		return err
 	}
-	messagecleaner.AddDelQueue(chatId, msg.MessageID, config.MsgDelDelay)
+	config.Arknights.DeleteLater(chatId, msg.MessageID, config.MsgDelDelay)
 	return nil
 }

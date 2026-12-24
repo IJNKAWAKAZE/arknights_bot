@@ -2,7 +2,6 @@ package skin
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/media"
 	"arknights_bot/utils/search"
@@ -20,7 +19,7 @@ func SkinHandle(c *tgbotapi.Context) error {
 	}
 	operator := search.GetOperatorByName(name)
 	if operator.Name == "" {
-		messagecleaner.AddDelQueue(c.ChatID(), c.Message.MessageID, config.MsgDelDelay)
+		c.DeleteAfter(config.MsgDelDelay)
 		return notice.Brief(c, "查无此人，请输入正确的干员名称。")
 	}
 

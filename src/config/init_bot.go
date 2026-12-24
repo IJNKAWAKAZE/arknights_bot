@@ -19,6 +19,8 @@ func Bot() error {
 	}
 	Arknights = bot.AddHandle()
 	Arknights.OwnerID = viper.GetInt64("bot.owner")
+	// 延迟删除的任务存进 Redis，重启后不会丢
+	Arknights.DeleteStore = redisDeleteStore{}
 	// 保留升级 SDK 前的命令日志（新版 SDK 默认关闭）
 	Arknights.LogCommands = true
 	Arknights.OnError = func(c *tgbotapi.Context, err error) {

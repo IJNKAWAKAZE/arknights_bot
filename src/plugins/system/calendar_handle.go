@@ -2,10 +2,10 @@ package system
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/utils/render"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"log"
+	"time"
 )
 
 // CalendarHandle 活动日历
@@ -35,6 +35,6 @@ func replyTemporary(chatId, messageId int64, text string) error {
 	if err != nil {
 		return err
 	}
-	messagecleaner.AddDelQueue(chatId, msg.MessageID, 5)
+	config.Arknights.DeleteLater(chatId, msg.MessageID, 5*time.Second)
 	return nil
 }

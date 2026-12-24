@@ -2,7 +2,6 @@ package operator
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/cache"
 	"arknights_bot/utils/render"
@@ -21,7 +20,7 @@ func OperatorHandle(c *tgbotapi.Context) error {
 	}
 	op := search.GetOperatorByName(name)
 	if op.Name == "" {
-		messagecleaner.AddDelQueue(c.ChatID(), c.Message.MessageID, config.MsgDelDelay)
+		c.DeleteAfter(config.MsgDelDelay)
 		return notice.Brief(c, "查无此人，请输入正确的干员名称。")
 	}
 	name = op.Name

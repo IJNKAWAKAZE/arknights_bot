@@ -1,13 +1,13 @@
 package account
 
 import (
-	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"github.com/spf13/viper"
+	"time"
 )
 
 // Bound 查询发送者绑定的账号和角色。
@@ -33,7 +33,7 @@ func Bound(c *tgbotapi.Context) (userAccount model.UserAccount, players []model.
 
 // prompt 提示用户去绑定，并清理触发命令的消息
 func prompt(c *tgbotapi.Context, n notice.Notice) error {
-	messagecleaner.AddDelQueue(c.ChatID(), c.Msg().MessageID, 5)
+	c.DeleteAfter(5 * time.Second)
 	n.AutoClean = true
 	return notice.Send(c, n)
 }

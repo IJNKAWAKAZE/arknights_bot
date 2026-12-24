@@ -3,7 +3,6 @@ package sign
 import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/account"
-	"arknights_bot/plugins/messagecleaner"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/model"
@@ -90,7 +89,7 @@ func Sign(player model.UserPlayer, account model.UserAccount, chatId int64) erro
 		if err != nil {
 			return err
 		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
+		config.Arknights.DeleteLater(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
 		return nil
 	}
 	// 今日已完成签到
