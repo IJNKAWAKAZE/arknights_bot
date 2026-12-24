@@ -69,7 +69,7 @@ func RegulationHandle(c *tgbotapi.Context) error {
 	if err != nil {
 		return err
 	}
-	config.Arknights.DeleteLater(c.ChatID(), msg.MessageID, config.MsgDelDelay)
+	config.Arknights.DeleteLater(c.ChatID(), msg.MessageID, config.Get().MsgDelDelay)
 	return nil
 }
 

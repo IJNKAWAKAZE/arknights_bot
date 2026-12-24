@@ -48,7 +48,7 @@ func Send(c *tgbotapi.Context, n Notice) error {
 		return err
 	}
 	if n.AutoClean {
-		config.Arknights.DeleteLater(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
+		config.Arknights.DeleteLater(msg.Chat.ID, msg.MessageID, config.Get().MsgDelDelay)
 	}
 	return nil
 }

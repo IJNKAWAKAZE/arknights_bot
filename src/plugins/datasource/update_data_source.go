@@ -10,7 +10,6 @@ import (
 	"arknights_bot/utils/search"
 	"fmt"
 	"github.com/PuerkitoBio/goquery"
-	"github.com/spf13/viper"
 	"github.com/starudream/go-lib/core/v2/codec/json"
 	"github.com/tidwall/gjson"
 	"io"
@@ -49,7 +48,7 @@ func UpdateDataSource() {
 func UpdateDataSourceRunner() error {
 	log.Println("开始更新数据源...")
 	var operators []model.Operator
-	api := viper.GetString("api.wiki")
+	api := config.Get().API.Wiki
 	doc, ok := fetchDocument(api + "干员一览")
 	if !ok {
 		return fmt.Errorf("获取干员一览失败，本次更新已中止")
@@ -215,9 +214,7 @@ func UpdateDataSourceRunner() error {
 		}
 		// 生日：新干员，以及生日还不是日期的干员（未公开、未录入、未知等）都重新查一次，
 		// 这样干员页后续补上生日时缓存也能跟着更新
-		config.DataMu.RLock()
-		_, ignoreBirthday := config.IgnoreBirthday[name]
-		config.DataMu.RUnlock()
+		_, ignoreBirthday := config.Get().IgnoreBirthday[name]
 		bucket, hasBirthday := birthdayBuckets[name]
 		if (!hasBirthday || !isBirthdayDate(bucket)) && !ignoreBirthday {
 			if birthday, ok := fetchBirthday(api, name); ok {
@@ -268,7 +265,7 @@ func localAssetURLs(operators []model.Operator) []string {
 // 这些地址由皮肤表里的 skinId 拼出来（和模板里 {{urlquery .SkinId}} 的拼法一致），
 // 皮肤表拿不到时返回空，不影响其它素材的同步。
 func skinAssetURLs() []string {
-	api := viper.GetString("api.skin_table")
+	api := config.Get().API.SkinTable
 	if api == "" {
 		return nil
 	}

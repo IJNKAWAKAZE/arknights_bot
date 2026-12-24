@@ -44,7 +44,7 @@ func HeadhuntHandle(c *tgbotapi.Context) error {
 	inGroup := !c.Message.Chat.IsPrivate()
 	if inGroup {
 		// 用原子自增代替“读-改-写”，避免同一用户在不同会话并发时丢失计数或突破每日上限。
-		if cache.RedisIncr(key) > int64(config.HeadhuntTimes) {
+		if cache.RedisIncr(key) > int64(config.Get().Headhunt.Times) {
 			cache.RedisDecr(key)
 			config.Arknights.DeleteLater(chatId, messageId, time.Minute)
 			msg, err := config.Arknights.ReplyText(chatId, messageId, "已达到每日次数限制！")

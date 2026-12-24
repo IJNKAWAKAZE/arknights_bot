@@ -1,12 +1,12 @@
 package account
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
 	"time"
 )
 
@@ -18,7 +18,7 @@ func Bound(c *tgbotapi.Context) (userAccount model.UserAccount, players []model.
 		return
 	}
 	if !found {
-		text := fmt.Sprintf("未查询到绑定账号，请先进行[绑定](https://t.me/%s)。", viper.GetString("bot.name"))
+		text := fmt.Sprintf("未查询到绑定账号，请先进行[绑定](https://t.me/%s)。", config.Get().Bot.Name)
 		return userAccount, nil, false, prompt(c, notice.Notice{Text: text, ParseMode: tgbotapi.ModeMarkdownV2})
 	}
 	players, err = repo.GetPlayersByUserId(c.UserID())

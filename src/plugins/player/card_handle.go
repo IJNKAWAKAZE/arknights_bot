@@ -1,12 +1,12 @@
 package player
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/httpx"
 	"arknights_bot/utils/repo"
 	"arknights_bot/utils/search"
 	"errors"
-	"github.com/spf13/viper"
 	"github.com/tidwall/gjson"
 	"strings"
 )
@@ -208,7 +208,7 @@ func getSkinUrl(secretaryName, skinId string) (string, string, error) {
 		return skinUrl, enName, nil
 	}
 
-	dataByte, err := httpx.Get(viper.GetString("api.skin_table"))
+	dataByte, err := httpx.Get(config.Get().API.SkinTable)
 	if err != nil {
 		return skinUrl, enName, err
 	}
@@ -260,7 +260,7 @@ func getNationList(playerData *skland.PlayerData) []Nation {
 	for _, char := range playerData.Chars {
 		charInfoMap[char.CharID] = char.CharID
 	}
-	r, _ := httpx.Get(viper.GetString("api.nation_table"))
+	r, _ := httpx.Get(config.Get().API.NationTable)
 	gjson.ParseBytes(r).Get("groupList").ForEach(func(key, value gjson.Result) bool {
 		forceDataList := value.Get("forceDataList").Array()
 		for _, f := range forceDataList {

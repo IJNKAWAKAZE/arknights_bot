@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"github.com/PuerkitoBio/goquery"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
 	"log"
 	"math/rand/v2"
 	"strings"
@@ -81,7 +80,7 @@ func QuizHandle(c *tgbotapi.Context) error {
 	}
 	if param == "vc" || param == "vj" {
 		var voiceList []string
-		resp, err := httpx.Open(viper.GetString("api.wiki") + correct.Name + "/语音记录")
+		resp, err := httpx.Open(config.Get().API.Wiki + correct.Name + "/语音记录")
 		if err != nil {
 			log.Println("获取语音记录失败:", correct.Name, err)
 			return tip("获取语音失败，请稍后再试。")
@@ -109,7 +108,7 @@ func QuizHandle(c *tgbotapi.Context) error {
 			log.Println("没有语音记录:", correct.Name)
 			return tip("获取语音失败，请稍后再试。")
 		}
-		voiceUrl := tgbotapi.FileURL(viper.GetString("api.voice_data") + voiceType + voiceKey + "/cn_" + fmt.Sprintf("%03s", voiceList[rand.IntN(len(voiceList))]) + ".mp3")
+		voiceUrl := tgbotapi.FileURL(config.Get().API.VoiceData + voiceType + voiceKey + "/cn_" + fmt.Sprintf("%03s", voiceList[rand.IntN(len(voiceList))]) + ".mp3")
 		sendVoice := tgbotapi.NewVoice(chatId, voiceUrl)
 		v, err := config.Arknights.Send(sendVoice)
 		if err != nil {

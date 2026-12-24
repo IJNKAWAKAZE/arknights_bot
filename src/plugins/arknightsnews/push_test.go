@@ -1,6 +1,7 @@
 package arknightsnews
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/internal/testkit"
 	"fmt"
 	"net/http"
@@ -32,6 +33,7 @@ func setup(t *testing.T) (*testkit.Telegram, *[]string) {
 	for _, key := range []string{"api.bilibili_buvid", "api.bilibili_register_buvid", "api.bilibili_dynamic"} {
 		viper.Set(key, srv.URL)
 	}
+	config.Reload()
 	tg := testkit.NewTelegram(t)
 	testkit.NewRedis(t)
 	testkit.NewDB(t, func(string, []any) ([]testkit.Row, error) {

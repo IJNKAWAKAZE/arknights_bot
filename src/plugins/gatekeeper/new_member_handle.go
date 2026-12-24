@@ -4,7 +4,6 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/utils/repo"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
 	"log"
 )
 
@@ -18,7 +17,7 @@ func NewMemberHandle(c *tgbotapi.Context) error {
 	if joined.RequestMode == 1 { // 不使用此验证
 		// 入群审计：审批模式下进群，应来自通过入群验证后的批准
 		for _, member := range message.NewChatMembers {
-			if member.UserName == viper.GetString("bot.name") {
+			if member.UserName == config.Get().Bot.Name {
 				continue
 			}
 			auditJoin(message.Chat.ID, member.ID, member.FullName(), "审批模式进群", "入群申请被批准后进群")
@@ -52,7 +51,7 @@ func NewMemberHandle(c *tgbotapi.Context) error {
 			continue
 		}
 		// 机器人被邀请加群
-		if member.UserName == viper.GetString("bot.name") {
+		if member.UserName == config.Get().Bot.Name {
 			if err := repo.SaveGroup(message.Chat); err != nil {
 				log.Println("登记群失败:", err)
 			}

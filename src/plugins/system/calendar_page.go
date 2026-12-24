@@ -1,11 +1,11 @@
 package system
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/utils/httpx"
 	"errors"
 	"fmt"
 	"github.com/PuerkitoBio/goquery"
-	"github.com/spf13/viper"
 	"github.com/tidwall/gjson"
 	"html/template"
 	"io"
@@ -22,7 +22,7 @@ type CalendarInfo struct {
 
 // loadCalendar 抓取活动日历
 func loadCalendar() (map[string]template.HTML, error) {
-	resp, err := httpx.Open(viper.GetString("api.calendar"))
+	resp, err := httpx.Open(config.Get().API.Calendar)
 	if err != nil {
 		return nil, err
 	}

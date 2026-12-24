@@ -1,11 +1,11 @@
 package arknightsnews
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/utils/httpx"
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/spf13/viper"
 	"github.com/tidwall/gjson"
 	ffmpeg "github.com/u2takey/ffmpeg-go"
 	"io"
@@ -84,7 +84,7 @@ func fetchDynamics() ([]Dynamic, error) {
 	if err := registerBuvid(b3, b4); err != nil {
 		return nil, err
 	}
-	body, err := requestBili("GET", fmt.Sprintf("buvid3=%s; buvid4=%s", b3, b4), viper.GetString("api.bilibili_dynamic"), nil)
+	body, err := requestBili("GET", fmt.Sprintf("buvid3=%s; buvid4=%s", b3, b4), config.Get().API.BilibiliDynamic, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func parsePics(major gjson.Result) []Pic {
 }
 
 func generateBuvid() (string, string, error) {
-	url := viper.GetString("api.bilibili_buvid")
+	url := config.Get().API.BilibiliBuvid
 	resBody, err := requestBili("GET", "", url, nil)
 	if err != nil {
 		return "", "", err
@@ -154,7 +154,7 @@ func generateBuvid() (string, string, error) {
 }
 
 func registerBuvid(b3, b4 string) error {
-	url := viper.GetString("api.bilibili_register_buvid")
+	url := config.Get().API.BilibiliRegisterBuvid
 	jsonData := `{"3064":2,"5062":"1704899411253","03bf":"","39c8":"333.937.fp.risk","34f1":"","d402":"","654a":"","6e7c":"360x668","3c43":{"2673":0,"5766":24,"6527":0,"7003":1,"807e":1,"b8ce":"Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Mobile Safari/537.36 EdgA/118.0.2088.66","641c":0,"07a4":"zh-CN","1c57":4,"0bd0":8,"fc9d":-480,"6aa9":"Asia/Shanghai","75b8":1,"3b21":1,"8a1c":1,"d52f":"not available","adca":"Linux armv81","80c9":[],"13ab":"zMgAAAAASUVORK5CYII=","bfe9":"mgQDEKAKxirCZRFLCvwP8Bjez5pveZop4AAAAASUVORK5CYII=","6bc5":"Google Inc. (ARM)~ANGLE (ARM, Mali-G57 MC2, OpenGL ES 3.2)","ed31":0,"72bd":0,"097b":0,"d02f":"124.08072766105033"},"54ef":"{}","8b94":"","df35":"A95D3545-DEC10-D817-35410-531784C2281905903infoc","07a4":"zh-CN","5f45":null,"db46":0}`
 	payload := Payload{
 		Payload: jsonData,
@@ -172,7 +172,7 @@ func requestBili(method, cookie, url string, body io.Reader) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Add("User-Agent", viper.GetString("api.user_agent"))
+	req.Header.Add("User-Agent", config.Get().API.UserAgent)
 	req.Header.Add("referer", "https://m.bilibili.com/")
 	req.Header.Add("Content-Type", "application/json")
 	if cookie != "" {

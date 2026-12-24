@@ -6,6 +6,7 @@
 package localassets
 
 import (
+	"arknights_bot/config"
 	"errors"
 	"fmt"
 	"io"
@@ -18,8 +19,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/spf13/viper"
 )
 
 const (
@@ -48,29 +47,26 @@ var (
 
 // Enabled 是否启用本地素材缓存
 func Enabled() bool {
-	return viper.GetBool("local_assets.enable")
+	return config.Get().LocalAssets.Enable
 }
 
 // Dir 本地素材目录
 func Dir() string {
-	dir := strings.TrimSpace(viper.GetString("local_assets.dir"))
+	dir := strings.TrimSpace(config.Get().LocalAssets.Dir)
 	if dir == "" {
 		return DefaultDir
 	}
 	return dir
 }
 
-// RemoteFallback 本地缺失且补齐失败时，是否回退到远程图床
+// RemoteFallback 本地缺失且补齐失败时，是否回退到远程图床（配置里不写时默认回退）
 func RemoteFallback() bool {
-	if !viper.IsSet("local_assets.remote_fallback") {
-		return true
-	}
-	return viper.GetBool("local_assets.remote_fallback")
+	return config.Get().LocalAssets.RemoteFallback
 }
 
 // Concurrency 素材下载并发数
 func Concurrency() int {
-	concurrency := viper.GetInt("local_assets.concurrency")
+	concurrency := config.Get().LocalAssets.Concurrency
 	if concurrency <= 0 {
 		concurrency = defaultConcurrency
 	}
@@ -82,7 +78,7 @@ func Concurrency() int {
 
 // Retries 单张素材的最大尝试次数
 func Retries() int {
-	retries := viper.GetInt("local_assets.retry")
+	retries := config.Get().LocalAssets.Retry
 	if retries <= 0 {
 		retries = defaultRetries
 	}

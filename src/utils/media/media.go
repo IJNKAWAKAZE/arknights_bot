@@ -1,12 +1,12 @@
 package media
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/utils/httpx"
 	"arknights_bot/utils/localassets"
 	"bytes"
 	"fmt"
 	"github.com/mxschmitt/playwright-go"
-	"github.com/spf13/viper"
 	"github.com/tidwall/gjson"
 	"golang.org/x/image/webp"
 	"image"
@@ -214,7 +214,7 @@ const waitForResources = `async (opts) => {
 // 数值越大越不容易出现占位图，但会占用截图任务更久，因此做成可配置项：
 // screenshot.image_timeout（秒），默认 10 秒。
 func imageTimeoutMs() int {
-	seconds := viper.GetInt("screenshot.image_timeout")
+	seconds := config.Get().Screenshot.ImageTimeout
 	if seconds <= 0 {
 		seconds = 10
 	}
@@ -225,7 +225,7 @@ func imageTimeoutMs() int {
 // 只对"确实还没下载完"的图片生效，因此不会把占位图拖得更久。
 // 可配置项：screenshot.image_grace（秒），默认 6 秒。
 func imageGraceMs() int {
-	seconds := viper.GetInt("screenshot.image_grace")
+	seconds := config.Get().Screenshot.ImageGrace
 	if seconds <= 0 {
 		seconds = 6
 	}
@@ -460,12 +460,12 @@ func OCR(file io.Reader, lang, engine, sep string) ([]string, error) {
 
 // CreateTelegraphPage 仅在 API 响应成功且包含页面地址时返回该地址。
 func CreateTelegraphPage(content, title string) (string, error) {
-	request, err := http.NewRequest(http.MethodGet, viper.GetString("api.telegraph"), nil)
+	request, err := http.NewRequest(http.MethodGet, config.Get().API.Telegraph, nil)
 	if err != nil {
 		return "", err
 	}
 	params := request.URL.Query()
-	params.Set("access_token", viper.GetString("telegraph.token"))
+	params.Set("access_token", config.Get().Telegraph.Token)
 	params.Set("title", title)
 	params.Set("content", content)
 	request.URL.RawQuery = params.Encode()

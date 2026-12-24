@@ -18,10 +18,8 @@ func normalizeText(s string) string {
 
 // hasAdWord 判断 bio 是否包含广告关键词
 func hasAdWord(bio string) bool {
-	config.DataMu.RLock()
-	defer config.DataMu.RUnlock()
 	b := normalizeText(bio)
-	for _, word := range config.ADWords {
+	for _, word := range config.Get().ADWords {
 		if word != "" && strings.Contains(b, normalizeText(word)) {
 			return true
 		}

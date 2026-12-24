@@ -9,7 +9,6 @@ import (
 	"log"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
 )
 
 // OperatorHandle 干员查询
@@ -20,14 +19,14 @@ func OperatorHandle(c *tgbotapi.Context) error {
 	}
 	op := search.GetOperatorByName(name)
 	if op.Name == "" {
-		c.DeleteAfter(config.MsgDelDelay)
+		c.DeleteAfter(config.Get().MsgDelDelay)
 		return notice.Brief(c, "查无此人，请输入正确的干员名称。")
 	}
 	name = op.Name
 
 	stop := c.UploadingPhoto()
 	defer stop()
-	wiki := tgbotapi.NewKeyboard().Row(tgbotapi.URLBtn("查看详情", viper.GetString("api.wiki")+name))
+	wiki := tgbotapi.NewKeyboard().Row(tgbotapi.URLBtn("查看详情", config.Get().API.Wiki+name))
 
 	// 发过的卡片直接用 file_id 再发一次。
 	// 缓存键带版本号：卡片样式调整后需要重新出图，改这里即可让旧缓存失效

@@ -4,6 +4,7 @@
 package render
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/utils/media"
 	"bytes"
 	"crypto/rand"
@@ -15,7 +16,6 @@ import (
 	"sync"
 
 	"github.com/gin-gonic/gin"
-	"github.com/spf13/viper"
 )
 
 // pagePath 是浏览器读取待截图页面的地址。
@@ -67,7 +67,7 @@ func Image(name string, data any, opts Options) ([]byte, error) {
 		return nil, err
 	}
 	defer removePage(id)
-	url := fmt.Sprintf("http://localhost:%s%s?id=%s", viper.GetString("http.port"), pagePath, id)
+	url := fmt.Sprintf("http://localhost:%s%s?id=%s", config.Get().HTTP.Port, pagePath, id)
 	return media.Screenshot(url, opts.WaitMs, opts.Scale)
 }
 

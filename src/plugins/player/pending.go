@@ -35,7 +35,7 @@ func (p *pendingSelections) add(run func(uid string) error) string {
 			delete(p.items, k)
 		}
 	}
-	p.items[id] = selection{run: run, expires: now.Add(config.MsgDelDelay + time.Minute)}
+	p.items[id] = selection{run: run, expires: now.Add(config.Get().MsgDelDelay + time.Minute)}
 	return id
 }
 

@@ -1,6 +1,7 @@
 package search
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/utils/cache"
 	"arknights_bot/utils/hashutil"
 	"arknights_bot/utils/httpx"
@@ -14,7 +15,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/spf13/viper"
 	"github.com/tidwall/gjson"
 )
 
@@ -156,7 +156,7 @@ func fetchEnemiesData() ([]pair, suffixtree.GST, error) {
 	}
 	emeryTree := suffixtree.NewGeneralizedSuffixTree()
 	var newEnemyArray []pair
-	api := viper.GetString("api.enemy")
+	api := config.Get().API.Enemy
 	e, err := httpx.Get(api)
 	if err != nil {
 		return nil, emeryTree, err

@@ -1,12 +1,12 @@
 package player
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/hashutil"
 	"arknights_bot/utils/httpx"
 	"errors"
 	"fmt"
-	"github.com/spf13/viper"
 	"github.com/tidwall/gjson"
 	"log"
 	"sort"
@@ -57,7 +57,7 @@ func itemTable() (map[string]ItemTable, error) {
 	if itemMap != nil {
 		return itemMap, nil
 	}
-	body, err := httpx.Get(viper.GetString("api.item_table"))
+	body, err := httpx.Get(config.Get().API.ItemTable)
 	if err != nil {
 		return nil, err
 	}

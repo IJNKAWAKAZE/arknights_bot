@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/spf13/viper"
 )
 
 // headhunt 模拟一次十连，并累计该用户的保底计数
@@ -98,36 +96,25 @@ func reProb(r6prob, r5prob, r4prob, r3prob *float64, times *int) {
 	*times = 0
 }
 
-// 随机干员
+// randChar 抽一个指定星级的干员：先按 UP 概率决定出不出 UP，没出 UP 再从常驻池里抽
 func randChar(rank int) string {
-	config.DataMu.RLock()
-	defer config.DataMu.RUnlock()
+	cfg := config.Get()
 	upWeight := 50
 	if rank == 6 {
-		upWeight = viper.GetInt("headhunt.up_weight")
+		upWeight = cfg.Headhunt.UpWeight
 	}
-	charaProb := int64(upWeight * 100)
-	charRand := getRandomInt(1, 10000)
-	getChar := ""
-	if charRand <= charaProb && (rank == 5 || rank == 6) {
-		charUpName := config.PoolUP[rank]
-		getChar = randomChar(charUpName)
-	} else {
-		if config.PoolUP[7] != "empty" && rank == 6 {
-			charRand := getRandomInt(1, 10000-charaProb)
-			if charRand <= (10000-charaProb)/6*5 {
-				charUpName := config.PoolUP[7]
-				getChar = randomChar(charUpName)
-			} else {
-				charUpName := config.Pool[rank]
-				getChar = randomChar(charUpName)
-			}
-		} else {
-			charName := config.Pool[rank]
-			getChar = randomChar(charName)
+	upProb := int64(upWeight * 100) // 万分比
+	if (rank == 5 || rank == 6) && getRandomInt(1, 10000) <= upProb {
+		return randomChar(cfg.PoolUP[rank])
+	}
+	// 有第二个六星 UP 时，剩下的概率里它占六分之五
+	if rank == 6 && cfg.PoolUP[7] != "empty" {
+		rest := 10000 - upProb
+		if getRandomInt(1, rest) <= rest/6*5 {
+			return randomChar(cfg.PoolUP[7])
 		}
 	}
-	return getChar
+	return randomChar(cfg.Pool[rank])
 }
 
 func randomChar(charStr string) string {

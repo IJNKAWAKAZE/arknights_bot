@@ -19,7 +19,7 @@ func SkinHandle(c *tgbotapi.Context) error {
 	}
 	operator := search.GetOperatorByName(name)
 	if operator.Name == "" {
-		c.DeleteAfter(config.MsgDelDelay)
+		c.DeleteAfter(config.Get().MsgDelDelay)
 		return notice.Brief(c, "查无此人，请输入正确的干员名称。")
 	}
 

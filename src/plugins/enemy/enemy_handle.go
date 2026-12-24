@@ -9,7 +9,6 @@ import (
 	"net/url"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
 )
 
 // EnemyHandle 敌人查询
@@ -19,15 +18,13 @@ func EnemyHandle(c *tgbotapi.Context) error {
 		return notice.ChooseInline(c, "请选择要查询的敌人", "选择敌人", "敌人-")
 	}
 	// 别名换成正式名称
-	config.DataMu.RLock()
-	if enemyName, has := config.EnemyName[name]; has {
+	if enemyName, has := config.Get().EnemyName[name]; has {
 		name = enemyName
 	}
-	config.DataMu.RUnlock()
 
 	stop := c.UploadingPhoto()
 	defer stop()
-	wiki := tgbotapi.NewKeyboard().Row(tgbotapi.URLBtn("查看详情", viper.GetString("api.wiki")+url.PathEscape(name)))
+	wiki := tgbotapi.NewKeyboard().Row(tgbotapi.URLBtn("查看详情", config.Get().API.Wiki+url.PathEscape(name)))
 
 	// 发过的卡片直接用 file_id 再发一次
 	key := "enemy:" + name
@@ -38,7 +35,7 @@ func EnemyHandle(c *tgbotapi.Context) error {
 
 	enemy := ParseEnemy(name)
 	if enemy.Name == "" {
-		c.DeleteAfter(config.MsgDelDelay)
+		c.DeleteAfter(config.Get().MsgDelDelay)
 		return notice.Brief(c, "未查询到此敌人，请输入正确的敌人名称。")
 	}
 	pic, err := render.Image("Enemy.tmpl", enemy, render.Options{Scale: 1.5})

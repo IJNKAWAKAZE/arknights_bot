@@ -1,9 +1,9 @@
 package enemy
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/utils/httpx"
 	"github.com/PuerkitoBio/goquery"
-	"github.com/spf13/viper"
 	"html/template"
 	"net/url"
 	"strings"
@@ -52,7 +52,7 @@ type Skill struct {
 
 func ParseEnemy(name string) Enemy {
 	var enemy Enemy
-	api := viper.GetString("api.wiki")
+	api := config.Get().API.Wiki
 	doc, _ := goquery.NewDocumentFromReader(httpx.Body(api + url.PathEscape(name)))
 	// 基本属性
 	trs := doc.Find(".hlist").First().Find("tr")

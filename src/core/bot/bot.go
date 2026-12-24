@@ -13,7 +13,6 @@ import (
 	"arknights_bot/plugins/sign"
 	"arknights_bot/plugins/skin"
 	"arknights_bot/plugins/system"
-	"github.com/spf13/viper"
 	"log"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
@@ -23,7 +22,7 @@ import (
 func Serve() {
 	log.Println("机器人启动成功")
 	b := config.Arknights
-	b.Debug = viper.GetBool("bot.debug")
+	b.Debug = config.Get().Bot.Debug
 	b.IgnoreChannelCMD = true
 	b.OnDenied = denied
 	b.Group(AsyncControl).OnJoinRequest(gatekeeper.JoinRequestHandle)

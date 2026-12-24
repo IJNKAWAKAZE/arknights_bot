@@ -1,11 +1,11 @@
 package web
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/utils/localassets"
 	"arknights_bot/utils/render"
 	"context"
 	"github.com/gin-gonic/gin"
-	"github.com/spf13/viper"
 	"log"
 	"net/http"
 	"sync"
@@ -24,11 +24,11 @@ func Start() {
 	r.Static("/assets", "./assets")
 	r.Static("/template/js", "./template/js")
 	render.Register(r)
-	host := viper.GetString("http.host")
+	host := config.Get().HTTP.Host
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	addr := host + ":" + viper.GetString("http.port")
+	addr := host + ":" + config.Get().HTTP.Port
 	serverMu.Lock()
 	if stopping {
 		serverMu.Unlock()

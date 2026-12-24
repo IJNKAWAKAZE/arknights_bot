@@ -2,7 +2,6 @@ package config
 
 import (
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
 	"log"
 	"net/http"
 	"time"
@@ -11,14 +10,14 @@ import (
 var Arknights *tgbotapi.Bot
 
 func Bot() error {
-	token := viper.GetString("bot.token")
+	token := Get().Bot.Token
 	bot, err := tgbotapi.NewBotAPIWithClient(token, tgbotapi.APIEndpoint, &http.Client{Timeout: 75 * time.Second})
 	if err != nil {
 		log.Println(err)
 		return err
 	}
 	Arknights = bot.AddHandle()
-	Arknights.OwnerID = viper.GetInt64("bot.owner")
+	Arknights.OwnerID = Get().Bot.Owner
 	// 延迟删除的任务存进 Redis，重启后不会丢
 	Arknights.DeleteStore = redisDeleteStore{}
 	// 保留升级 SDK 前的命令日志（新版 SDK 默认关闭）

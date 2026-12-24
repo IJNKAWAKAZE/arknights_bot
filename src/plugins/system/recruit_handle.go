@@ -56,11 +56,8 @@ func recruit(c *tgbotapi.Context, param, fileId string) error {
 	}
 
 	var tags []string
-	config.DataMu.RLock()
-	recruitTagMap := config.RecruitTagMap
-	config.DataMu.RUnlock()
 	for _, result := range results {
-		if tag := recruitTagMap[result]; tag != "" {
+		if tag := config.Get().RecruitTagMap[result]; tag != "" {
 			log.Println(tag)
 			tags = append(tags, tag)
 		}
@@ -71,11 +68,7 @@ func recruit(c *tgbotapi.Context, param, fileId string) error {
 	}
 	stop := c.UploadingPhoto()
 	defer stop()
-
-	config.DataMu.RLock()
-	recruitMissing := config.RecruitMissing
-	config.DataMu.RUnlock()
-	list := matchRecruit(tags, param, search.GetRecruitOperatorList(), recruitMissing)
+	list := matchRecruit(tags, param, search.GetRecruitOperatorList(), config.Get().RecruitMissing)
 	pic, err := render.Image("Recruit.tmpl", list, render.Options{Scale: 1.5})
 	if err != nil {
 		log.Println("生成公招图片失败:", err)

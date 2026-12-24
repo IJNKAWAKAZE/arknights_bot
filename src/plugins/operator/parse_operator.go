@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"arknights_bot/config"
 	"arknights_bot/utils/hashutil"
 	"arknights_bot/utils/httpx"
 	"arknights_bot/utils/localassets"
@@ -8,7 +9,6 @@ import (
 	"arknights_bot/utils/search"
 	"fmt"
 	"github.com/PuerkitoBio/goquery"
-	"github.com/spf13/viper"
 	"html/template"
 	"math"
 	"regexp"
@@ -65,7 +65,7 @@ type Skill struct {
 // ParseOperator 解析干员数据
 func ParseOperator(name string) Operator {
 	var operator Operator
-	api := viper.GetString("api.wiki")
+	api := config.Get().API.Wiki
 	op := search.GetOperatorByName(name)
 	if op.Name != "" {
 		operator.OP = op
