@@ -68,8 +68,8 @@ github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX
 github.com/google/gofuzz v1.0.0/go.mod h1:dBl0BpW6vV/+mYPU4Po3pmUjxk6FQPldtuIdl/M65Eg=
 github.com/google/uuid v1.1.1/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
 github.com/hashicorp/golang-lru v0.5.4/go.mod h1:iADmTwqILo4mZ8BN3D2Q6+9jd8WM5uGBxy+E8yxSoD4=
-github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224044421-87a6709fa127 h1:mYfbKn9P+nql4BGrYr9BZ6r/aVLSHb5sNWZhQu6kPQo=
-github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224044421-87a6709fa127/go.mod h1:jXTw4A2ySR+sof3J4R/ODl99MwFqeoXbWyyhWACGh+E=
+github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224053519-00a27c7bf63b h1:qC37xmQFzc2w5y1AZ0/d7LQmTKrk8oqttdEXWHvXnNI=
+github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224053519-00a27c7bf63b/go.mod h1:jXTw4A2ySR+sof3J4R/ODl99MwFqeoXbWyyhWACGh+E=
 github.com/jinzhu/inflection v1.0.0 h1:K317FqzuhWc8YvSVlFMCCUb36O/S9MCKRDI7QkRKD/E=
 github.com/jinzhu/inflection v1.0.0/go.mod h1:h+uFLlag+Qp1Va5pdKtLDYj+kHp5pxUVkryuEj+Srlc=
 github.com/jinzhu/now v1.1.5 h1:/o9tlHleP7gOFmsnYNz3RGnqzefHA47wQpKrrdTIwXQ=

@@ -8,7 +8,7 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-redis/redis/v8 v8.11.5
-	github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224044421-87a6709fa127
+	github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224053519-00a27c7bf63b
 	github.com/matoous/go-nanoid/v2 v2.1.0
 	github.com/mozillazg/go-pinyin v0.21.0
 	github.com/mxschmitt/playwright-go v0.6201.0
