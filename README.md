@@ -87,7 +87,7 @@
 
 ### 环境要求
 
-- [Go](https://go.dev) 1.22+
+- [Go](https://go.dev) 1.26+（用 Docker 部署时不需要）
 - [MySQL](https://www.mysql.com/) 5.7+ 或 [MariaDB](https://mariadb.org)（推荐）
 - [Redis](https://redis.io) 5.0+
 - [FFmpeg](https://ffmpeg.org/)（用于 B站动态视频转码）
@@ -142,18 +142,15 @@
 
 ### 方式二：Docker Compose 部署
 
-仓库自带的 `docker-compose.yaml` 提供 `mysql`（MariaDB）、`redis`、`arkbot` 三个服务。Dockerfile 只负责打包运行环境，需要先编译好 Linux 版二进制放到仓库根目录，再一条命令部署：
+仓库自带的 `docker-compose.yaml` 提供 `mysql`（MariaDB）、`redis`、`arkbot` 三个服务。程序在构建镜像时编译，服务器上不需要安装 Go：
 
 ```shell
-cd src
-GOOS=linux GOARCH=amd64 go build -o ../arknights_bot .
-cd ..
 docker compose up -d --build
 ```
 
-> 在 Linux 服务器上部署时，也可以直接在服务器上编译：`cd src && go build -o ../arknights_bot .`，再执行上面的 `docker compose` 命令。
+> 国内服务器下载 Go 依赖慢时，可以先用代理构建：`docker compose build --build-arg GOPROXY=https://goproxy.cn,direct`，再执行 `docker compose up -d`。
 
-> 部署前请修改 `docker-compose.yaml` 中 mysql/redis 的环境变量（`DATABASE_NAME`、`DATABASE_USER`、`DATABASE_PASSWORD`、`ROOT_PASSWORD`、`REDIS_PASSWORD`），并准备 `arknights.yaml`。
+> 部署前请修改 `docker-compose.yaml` 中 mysql 的环境变量（`DATABASE_NAME`、`DATABASE_USER`、`DATABASE_PASSWORD`、`ROOT_PASSWORD`）和 redis 启动命令里的 `REDIS_PASSWORD`，并准备 `arknights.yaml`。
 
 容器挂载了以下目录/文件，修改后重启容器即可生效：
 
@@ -262,7 +259,7 @@ local_assets:
 
 ### 技术栈
 
-- **语言**：Go 1.22
+- **语言**：Go 1.26
 - **Web**：Gin（本地查询图片渲染）
 - **配置**：Viper（支持热更新）
 - **数据库**：GORM + MySQL/MariaDB

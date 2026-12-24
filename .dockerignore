@@ -1,0 +1,10 @@
+# 这些目录在运行时挂载进容器，不需要打进镜像
+.git
+assets
+assets_local
+template
+database
+logs
+arknights.yaml
+arknights_bot
+arknights_bot.exe
