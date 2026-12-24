@@ -10,11 +10,11 @@ import (
 
 // CalendarHandle 活动日历
 func CalendarHandle(c *tgbotapi.Context) error {
-	update := c.Update
-	chatId := update.Message.Chat.ID
-	messageId := update.Message.MessageID
+	chatId := c.ChatID()
+	messageId := c.Message.MessageID
+	stop := c.UploadingPhoto()
+	defer stop()
 
-	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
 	calendar, err := loadCalendar()
 	if err != nil {
 		log.Println("获取活动日历失败:", err)
@@ -25,10 +25,8 @@ func CalendarHandle(c *tgbotapi.Context) error {
 		log.Println("生成活动日历图片失败:", err)
 		return replyTemporary(chatId, messageId, renderFailed)
 	}
-	sendDocument := tgbotapi.NewDocument(chatId, tgbotapi.FileBytes{Bytes: pic, Name: "calendar.jpg"})
-	sendDocument.ReplyToMessageID = messageId
-	config.Arknights.Send(sendDocument)
-	return nil
+	_, err = c.ReplyDocument(tgbotapi.FileBytes{Bytes: pic, Name: "calendar.jpg"})
+	return err
 }
 
 // replyTemporary 回复一条 5 秒后自动删除的提示

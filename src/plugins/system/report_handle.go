@@ -2,69 +2,47 @@ package system
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/messagecleaner"
-	"bytes"
+	"arknights_bot/plugins/notice"
 	"fmt"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"log"
+	"strings"
+
+	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
 
-// ReportHandle 举报
+// ReportHandle 举报：回复一条消息并发送 /report，通知所有管理员处理
 func ReportHandle(c *tgbotapi.Context) error {
-	update := c.Update
-	message := update.Message
-	chatId := message.Chat.ID
-
 	c.Delete()
+	reported := c.Message.ReplyToMessage
+	if reported == nil {
+		return nil
+	}
+	chatId := c.ChatID()
+	target := reported.From.ID
+	if config.Arknights.IsAdmin(chatId, target) {
+		return notice.Send(c, notice.Notice{Text: "无法举报管理员！", NoReply: true, AutoClean: true})
+	}
 
-	if message.ReplyToMessage != nil {
-		replyToMessage := message.ReplyToMessage
-		replyMessageId := replyToMessage.MessageID
-		target := replyToMessage.From.ID
-		name := replyToMessage.From.FullName()
-
-		if config.Arknights.IsAdmin(chatId, target) {
-			msg, err := config.Arknights.SendText(chatId, "无法举报管理员！")
-			if err != nil {
-				return err
-			}
-			messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-			return nil
-		}
-
-		// 获取全部管理员
-		getAdmins := tgbotapi.ChatAdministratorsConfig{
-			ChatConfig: tgbotapi.ChatConfig{
-				ChatID: chatId,
-			},
-		}
-
-		var text bytes.Buffer
-		text.WriteString(fmt.Sprintf("被举报人：[%s](tg://user?id=%d)\n", tgbotapi.EscapeText(tgbotapi.ModeMarkdownV2, name), target))
-		text.WriteString("消息存放：" + messageLink(replyToMessage))
-		charAdmins, err := config.Arknights.GetChatAdministrators(getAdmins)
-		if err != nil {
-			log.Println("获取管理员列表失败:", err)
-		}
-		var admins []int64
-		for _, admin := range charAdmins {
-			if !admin.User.IsBot {
-				admins = append(admins, admin.User.ID)
-			}
-		}
-
-		for _, admin := range admins {
-			text.WriteString(fmt.Sprintf("[\u200b](tg://user?id=%d) ", admin))
-		}
-
-		kb := tgbotapi.NewKeyboard().Row(
-			tgbotapi.Btn("🚫封禁", "report", "BAN", target, replyMessageId),
-			tgbotapi.Btn("❌关闭", "report", "CLOSE", target, replyMessageId),
-		)
-		if _, err := config.Arknights.SendTo(chatId, text.String(), tgbotapi.WithKeyboard(kb), tgbotapi.WithMarkdownV2()); err != nil {
-			return err
+	var text strings.Builder
+	text.WriteString("被举报人：" + reported.From.Mention(tgbotapi.ModeMarkdownV2) + "\n")
+	text.WriteString("消息存放：" + messageLink(reported))
+	// 用不可见字符提及每个管理员，让他们都收到通知
+	admins, err := config.Arknights.GetChatAdministrators(tgbotapi.ChatAdministratorsConfig{
+		ChatConfig: tgbotapi.ChatConfig{ChatID: chatId},
+	})
+	if err != nil {
+		log.Println("获取管理员列表失败:", err)
+	}
+	for _, admin := range admins {
+		if !admin.User.IsBot {
+			text.WriteString(fmt.Sprintf("[\u200b](tg://user?id=%d) ", admin.User.ID))
 		}
 	}
 
-	return nil
+	kb := tgbotapi.NewKeyboard().Row(
+		tgbotapi.Btn("🚫封禁", "report", "BAN", target, reported.MessageID),
+		tgbotapi.Btn("❌关闭", "report", "CLOSE", target, reported.MessageID),
+	)
+	_, err = c.Send(text.String(), tgbotapi.WithKeyboard(kb), tgbotapi.WithMarkdownV2())
+	return err
 }

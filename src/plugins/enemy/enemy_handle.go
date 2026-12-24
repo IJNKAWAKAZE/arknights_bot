@@ -3,94 +3,52 @@ package enemy
 import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/messagecleaner"
+	"arknights_bot/plugins/notice"
 	"arknights_bot/utils/cache"
 	"arknights_bot/utils/render"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"github.com/spf13/viper"
 	"log"
 	"net/url"
+
+	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
+	"github.com/spf13/viper"
 )
 
 // EnemyHandle 敌人查询
 func EnemyHandle(c *tgbotapi.Context) error {
-	update := c.Update
-	text := "敌人-"
-	chatId := update.Message.Chat.ID
-	messageId := update.Message.MessageID
-	name := update.Message.CommandArguments()
+	name := c.Message.CommandArguments()
 	if name == "" {
-		c.Delete()
-		inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
-			tgbotapi.NewInlineKeyboardRow(
-				tgbotapi.InlineKeyboardButton{
-					Text:                         "选择敌人",
-					SwitchInlineQueryCurrentChat: &text,
-				},
-			),
-		)
-		sendMessage := tgbotapi.NewMessage(chatId, "请选择要查询的敌人")
-		sendMessage.ReplyMarkup = inlineKeyboardMarkup
-		msg, err := config.Arknights.Send(sendMessage)
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+		return notice.ChooseInline(c, "请选择要查询的敌人", "选择敌人", "敌人-")
 	}
+	// 别名换成正式名称
 	config.DataMu.RLock()
-	enemyName, has := config.EnemyName[name]
-	config.DataMu.RUnlock()
-	if has {
+	if enemyName, has := config.EnemyName[name]; has {
 		name = enemyName
 	}
-	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
+	config.DataMu.RUnlock()
 
-	link := viper.GetString("api.wiki") + url.PathEscape(name)
-	inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
-		tgbotapi.NewInlineKeyboardRow(
-			tgbotapi.InlineKeyboardButton{
-				Text: "查看详情",
-				URL:  &link,
-			},
-		),
-	)
+	stop := c.UploadingPhoto()
+	defer stop()
+	wiki := tgbotapi.NewKeyboard().Row(tgbotapi.URLBtn("查看详情", viper.GetString("api.wiki")+url.PathEscape(name)))
 
-	fileId := ""
+	// 发过的卡片直接用 file_id 再发一次
 	key := "enemy:" + name
-	if cache.RedisIsExists(key) {
-		fileId = cache.RedisGet(key)
-	}
-
-	if fileId != "" {
-		sendDocument := tgbotapi.NewDocument(chatId, tgbotapi.FileID(fileId))
-		sendDocument.ReplyToMessageID = messageId
-		sendDocument.ReplyMarkup = inlineKeyboardMarkup
-		config.Arknights.Send(sendDocument)
-		return nil
+	if fileId := cache.RedisGet(key); fileId != "" {
+		_, err := c.ReplyDocument(tgbotapi.FileID(fileId), tgbotapi.WithKeyboard(wiki))
+		return err
 	}
 
 	enemy := ParseEnemy(name)
 	if enemy.Name == "" {
-		msg, err := config.Arknights.ReplyText(update.Message.Chat.ID, messageId, "未查询到此敌人，请输入正确的敌人名称。")
-		messagecleaner.AddDelQueue(chatId, messageId, config.MsgDelDelay)
-		if err != nil {
-			return err
-		}
-		messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
-		return nil
+		messagecleaner.AddDelQueue(c.ChatID(), c.Message.MessageID, config.MsgDelDelay)
+		return notice.Brief(c, "未查询到此敌人，请输入正确的敌人名称。")
 	}
 	pic, err := render.Image("Enemy.tmpl", enemy, render.Options{Scale: 1.5})
 	if err != nil {
 		log.Println("生成敌人图片失败:", err)
-		config.Arknights.ReplyText(chatId, messageId, "图片生成失败，请稍后重试。")
-		return nil
+		return notice.Tip(c, "图片生成失败，请稍后重试。")
 	}
-	sendDocument := tgbotapi.NewDocument(chatId, tgbotapi.FileBytes{Bytes: pic, Name: "enemy.jpg"})
-	sendDocument.ReplyMarkup = inlineKeyboardMarkup
-	sendDocument.ReplyToMessageID = messageId
-	msg, err := config.Arknights.Send(sendDocument)
+	msg, err := c.ReplyDocument(tgbotapi.FileBytes{Bytes: pic, Name: "enemy.jpg"}, tgbotapi.WithKeyboard(wiki))
 	if err != nil {
-		log.Println(err)
 		return err
 	}
 	cache.RedisSet(key, msg.Document.FileID, 0)

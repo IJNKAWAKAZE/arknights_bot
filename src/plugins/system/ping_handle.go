@@ -3,22 +3,21 @@ package system
 import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/messagecleaner"
+
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"github.com/spf13/viper"
 )
 
-// PingHandle 存活测试
+// PingHandle 存活测试：回一个贴纸，命令和贴纸过一会儿都会删掉
 func PingHandle(c *tgbotapi.Context) error {
-	update := c.Update
-	chatId := update.Message.Chat.ID
-	messageId := update.Message.MessageID
-	sendSticker := tgbotapi.NewSticker(chatId, tgbotapi.FileID(viper.GetString("sticker.ping")))
-	sendSticker.ReplyToMessageID = messageId
-	msg, err := config.Arknights.Send(sendSticker)
-	messagecleaner.AddDelQueue(chatId, messageId, 5)
+	chatId := c.ChatID()
+	sticker := tgbotapi.NewSticker(chatId, tgbotapi.FileID(viper.GetString("sticker.ping")))
+	sticker.ReplyToMessageID = c.Message.MessageID
+	msg, err := c.Bot.Send(sticker)
+	messagecleaner.AddDelQueue(chatId, c.Message.MessageID, 5)
 	if err != nil {
 		return err
 	}
-	messagecleaner.AddDelQueue(msg.Chat.ID, msg.MessageID, config.MsgDelDelay)
+	messagecleaner.AddDelQueue(chatId, msg.MessageID, config.MsgDelDelay)
 	return nil
 }

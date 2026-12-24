@@ -1,12 +1,10 @@
 package account
 
 import (
-	"arknights_bot/config"
 	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
-	"strings"
 	"sync"
 )
 
@@ -42,100 +40,60 @@ func getBindCandidate(chatId int64, uid string) (player skland.Player, sklandId 
 	return player, session.sklandId, ok
 }
 
-// ChooseServer 选择服务器
+const tokenGuide = "🔑 *如何获取 Token*\n\n" +
+	"🌏 *国服*\n" +
+	"1️⃣ 前往森空岛登录\n" +
+	"2️⃣ 打开下方「获取国服 Token」按钮\n" +
+	"3️⃣ 复制 `content` 中的 token\n\n" +
+	"🌍 *国际服*\n" +
+	"1️⃣ 前往森空港登录\n" +
+	"2️⃣ 打开下方「获取国际服 Token」按钮\n" +
+	"3️⃣ 复制 `content` 中的 token\n\n" +
+	"请直接发送 token，或使用 `/cancel` 取消"
+
+// ChooseServer 选择服务器后，告诉用户怎么拿 token，并等待用户把 token 发过来。
+// 回调数据：chooseServer,<服务器>,<setToken 或 resetToken>
 func ChooseServer(c *tgbotapi.Context) error {
-	callBack := c.Update
-	callbackQuery := callBack.CallbackQuery
-	c.Answer("")
-	data := callBack.CallbackData()
-	d := strings.Split(data, ",")
-
-	if len(d) < 3 {
+	serverName, waitKey := c.Arg(0), c.Arg(1)
+	if waitKey != WaitSetToken && waitKey != WaitResetToken {
 		return nil
 	}
-
-	chatId := callbackQuery.Message.Chat.ID
-	userId := callbackQuery.From.ID
-	serverName, operType := d[1], d[2]
-	if operType != WaitSetToken && operType != WaitResetToken {
-		return nil
-	}
-
-	sendMessage := tgbotapi.NewMessage(chatId,
-		"🔑 *如何获取 Token*\n\n"+
-			"🌏 *国服*\n"+
-			"1️⃣ 前往森空岛登录\n"+
-			"2️⃣ 打开下方「获取国服 Token」按钮\n"+
-			"3️⃣ 复制 `content` 中的 token\n\n"+
-			"🌍 *国际服*\n"+
-			"1️⃣ 前往森空港登录\n"+
-			"2️⃣ 打开下方「获取国际服 Token」按钮\n"+
-			"3️⃣ 复制 `content` 中的 token\n\n"+
-			"请直接发送 token，或使用 `/cancel` 取消",
-	)
-	sendMessage.ParseMode = tgbotapi.ModeMarkdownV2
-	kb, err := tgbotapi.NewKeyboard().
+	kb := tgbotapi.NewKeyboard().
 		Row(tgbotapi.URLBtn("🌏 森空岛登录", "https://www.skland.com"), tgbotapi.URLBtn("🔑 获取国服 Token", "https://web-api.skland.com/account/info/hg")).
-		Row(tgbotapi.URLBtn("🌍 森空港登录", "https://www.skport.com"), tgbotapi.URLBtn("🔑 获取国际服 Token", "https://web-api.skport.com/cookie_store/account_token")).
-		Build()
-	if err != nil {
-		return err
-	}
-	sendMessage.ReplyMarkup = kb
-	config.Arknights.SetWaitMessage(userId, operType, serverName)
-	config.Arknights.Send(sendMessage)
-	c.Delete()
-	return nil
+		Row(tgbotapi.URLBtn("🌍 森空港登录", "https://www.skport.com"), tgbotapi.URLBtn("🔑 获取国际服 Token", "https://web-api.skport.com/cookie_store/account_token"))
+	c.Wait(waitKey, serverName)
+	c.Send(tokenGuide, tgbotapi.WithKeyboard(kb), tgbotapi.WithMarkdownV2())
+	return c.Delete()
 }
 
-// ChoosePlayer 选择绑定角色
+// ChoosePlayer 选择绑定角色。回调数据：bind,<uid>
 func ChoosePlayer(c *tgbotapi.Context) error {
-	callBack := c.Update
-	callbackQuery := callBack.CallbackQuery
-	c.Answer("")
-	data := callBack.CallbackData()
-	d := strings.Split(data, ",")
-
-	if len(d) < 2 {
+	uid := c.Arg(0)
+	if uid == "" {
 		return nil
 	}
+	userId, chatId := c.UserID(), c.ChatID()
 
-	userId := callbackQuery.From.ID
-	chatId := callbackQuery.Message.Chat.ID
-
-	uid := d[1]
 	const expired = "角色选择已过期，请重新使用 /bind 绑定。"
 	candidate, sklandId, ok := getBindCandidate(chatId, uid)
 	if !ok {
-		config.Arknights.SendText(chatId, expired)
-		return nil
+		_, err := c.Send(expired)
+		return err
 	}
-
 	userAccount, found, err := repo.GetAccountBySklandId(userId, sklandId)
 	if err := repo.Check(err, chatId); err != nil {
 		return err
 	}
 	if !found {
-		config.Arknights.SendText(chatId, expired)
-		return nil
+		_, err := c.Send(expired)
+		return err
 	}
+
 	userPlayer, bound, err := repo.GetPlayerByUserId(userId, uid)
 	if err := repo.Check(err, chatId); err != nil {
 		return err
 	}
-	if !bound {
-		userPlayer = model.UserPlayer{
-			AccountId:  userAccount.Id,
-			UserName:   userAccount.UserName,
-			UserNumber: userAccount.UserNumber,
-			Uid:        uid,
-			ServerName: candidate.ChannelName,
-			PlayerName: candidate.NickName,
-		}
-		if err := repo.Check(repo.CreatePlayer(&userPlayer), chatId); err != nil {
-			return err
-		}
-	} else {
+	if bound {
 		// 角色可能换绑到了另一个森空岛账号，账号也要一起更新
 		userPlayer.AccountId = userAccount.Id
 		userPlayer.PlayerName = candidate.NickName
@@ -143,38 +101,40 @@ func ChoosePlayer(c *tgbotapi.Context) error {
 		if err := repo.Check(repo.SavePlayer(&userPlayer), chatId); err != nil {
 			return err
 		}
-		config.Arknights.SendText(chatId, "此角色已绑定，更新角色信息。")
-		return nil
+		_, err := c.Send("此角色已绑定，更新角色信息。")
+		return err
 	}
-	config.Arknights.SendText(chatId, "角色绑定成功！")
-	return nil
+
+	userPlayer = model.UserPlayer{
+		AccountId:  userAccount.Id,
+		UserName:   userAccount.UserName,
+		UserNumber: userAccount.UserNumber,
+		Uid:        uid,
+		ServerName: candidate.ChannelName,
+		PlayerName: candidate.NickName,
+	}
+	if err := repo.Check(repo.CreatePlayer(&userPlayer), chatId); err != nil {
+		return err
+	}
+	_, err = c.Send("角色绑定成功！")
+	return err
 }
 
-// UnbindPlayer 解绑角色
+// UnbindPlayer 解绑角色。回调数据：unbind,<uid>
 func UnbindPlayer(c *tgbotapi.Context) error {
-	callBack := c.Update
-	callbackQuery := callBack.CallbackQuery
-	c.Answer("")
-	data := callBack.CallbackData()
-	d := strings.Split(data, ",")
-
-	if len(d) < 2 {
+	uid := c.Arg(0)
+	if uid == "" {
 		return nil
 	}
-
-	userId := callbackQuery.From.ID
-	chatId := callbackQuery.Message.Chat.ID
-
-	removedAll, err := repo.UnbindPlayer(userId, d[1])
+	removedAll, err := repo.UnbindPlayer(c.UserID(), uid)
 	if err != nil {
-		config.Arknights.SendText(chatId, "角色解绑失败，请稍后重试。")
+		c.Send("角色解绑失败，请稍后重试。")
 		return err
 	}
 	text := "角色解绑成功！"
 	if removedAll {
 		text += "\n已没有绑定的角色，保存的登录凭据已一并删除。"
 	}
-	config.Arknights.SendText(chatId, text)
-	c.Delete()
-	return nil
+	c.Send(text)
+	return c.Delete()
 }

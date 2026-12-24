@@ -1,37 +1,27 @@
 package operator
 
 import (
-	"arknights_bot/config"
 	"arknights_bot/utils/search"
+	"strings"
+
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	gonanoid "github.com/matoous/go-nanoid/v2"
-	"strings"
 )
 
+// InlineOperator 内联搜索干员，选中后发出 /operator 命令
 func InlineOperator(c *tgbotapi.Context) error {
-	update := c.Update
-	_, name, _ := strings.Cut(update.InlineQuery.Query, "干员-")
-	operatorList := search.GetOperatorsByName(name)
-	var inlineQueryResults []interface{}
-	for _, operator := range operatorList {
+	_, name, _ := strings.Cut(c.InlineQuery.Query, "干员-")
+	var results []interface{}
+	for _, operator := range search.GetOperatorsByName(name) {
 		id, _ := gonanoid.New(32)
-		queryResult := tgbotapi.InlineQueryResultArticle{
-			ID:          id,
-			Type:        "article",
-			Title:       operator.Name,
-			Description: "查询" + operator.Name,
-			ThumbURL:    operator.ThumbURL,
-			InputMessageContent: tgbotapi.InputTextMessageContent{
-				Text: "/operator " + operator.Name,
-			},
-		}
-		inlineQueryResults = append(inlineQueryResults, queryResult)
+		results = append(results, tgbotapi.InlineQueryResultArticle{
+			ID:                  id,
+			Type:                "article",
+			Title:               operator.Name,
+			Description:         "查询" + operator.Name,
+			ThumbURL:            operator.ThumbURL,
+			InputMessageContent: tgbotapi.InputTextMessageContent{Text: "/operator " + operator.Name},
+		})
 	}
-	answerInlineQuery := tgbotapi.InlineConfig{
-		InlineQueryID: update.InlineQuery.ID,
-		Results:       inlineQueryResults,
-		CacheTime:     0,
-	}
-	config.Arknights.Send(answerInlineQuery)
-	return nil
+	return c.AnswerInline(results...)
 }

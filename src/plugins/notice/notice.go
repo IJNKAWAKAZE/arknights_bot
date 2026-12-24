@@ -52,3 +52,14 @@ func Send(c *tgbotapi.Context, n Notice) error {
 	}
 	return nil
 }
+
+// ChooseInline 用于命令没带参数的情况：删掉命令，发一个按钮让用户在当前聊天里搜索。
+// query 是点击按钮后填进输入框的内联查询前缀，例如 "干员-"。
+func ChooseInline(c *tgbotapi.Context, text, button, query string) error {
+	_ = c.Delete()
+	kb := tgbotapi.NewKeyboard().Row(tgbotapi.RawBtn(tgbotapi.InlineKeyboardButton{
+		Text:                         button,
+		SwitchInlineQueryCurrentChat: &query,
+	}))
+	return Send(c, Notice{Text: text, Keyboard: kb, NoReply: true, AutoClean: true})
+}

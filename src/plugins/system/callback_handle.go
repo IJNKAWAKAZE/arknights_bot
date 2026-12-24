@@ -2,41 +2,30 @@ package system
 
 import (
 	"arknights_bot/config"
-	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"log"
 	"strconv"
-	"strings"
+
+	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
 
-// Report 举报
+// Report 处理举报消息下的按钮，只有能封禁成员的管理员可以操作。
+// 回调数据：report,<BAN 或 CLOSE>,<被举报人>,<被举报的消息 ID>
 func Report(c *tgbotapi.Context) error {
-	callBack := c.Update
-	callbackQuery := callBack.CallbackQuery
-	data := callBack.CallbackData()
-	d := strings.Split(data, ",")
-
-	if len(d) < 4 {
+	if len(c.Args()) < 3 {
 		return nil
 	}
-
-	userId := callbackQuery.From.ID
-	chatId := callbackQuery.Message.Chat.ID
-	target, _ := strconv.ParseInt(d[2], 10, 64)
-	targetMessageId, _ := strconv.ParseInt(d[3], 10, 64)
-
-	if !config.Arknights.IsAdminWithPermissions(chatId, userId, tgbotapi.AdminCanRestrictMembers) {
-		c.Alert("无使用权限！")
-		return nil
+	chatId := c.ChatID()
+	admin := c.CallbackQuery.From
+	if !config.Arknights.IsAdminWithPermissions(chatId, admin.ID, tgbotapi.AdminCanRestrictMembers) {
+		return c.Alert("无使用权限！")
 	}
 
-	if d[1] == "BAN" {
-		log.Printf("在群组 %s 用户 %s 封禁了 %d", callbackQuery.Message.Chat.Title, callbackQuery.From.FullName(), target)
+	if c.Arg(0) == "BAN" {
+		target, _ := strconv.ParseInt(c.Arg(1), 10, 64)
+		targetMessageId, _ := strconv.ParseInt(c.Arg(2), 10, 64)
+		log.Printf("在群组 %s 用户 %s 封禁了 %d", c.CallbackQuery.Message.Chat.Title, admin.FullName(), target)
 		config.Arknights.BanChatMember(chatId, target)
-		delMsg := tgbotapi.NewDeleteMessage(chatId, targetMessageId)
-		config.Arknights.Send(delMsg)
-
+		config.Arknights.Send(tgbotapi.NewDeleteMessage(chatId, targetMessageId))
 	}
-	c.Delete()
-	c.Answer("")
-	return nil
+	return c.Delete()
 }

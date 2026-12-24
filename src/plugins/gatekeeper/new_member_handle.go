@@ -8,9 +8,9 @@ import (
 	"log"
 )
 
+// NewMemberHandle 有人进群。自己加入的要做验证，被邀请的只登记
 func NewMemberHandle(c *tgbotapi.Context) error {
-	update := c.Update
-	message := update.Message
+	message := c.Message
 	joined, err := repo.GetGroup(message.Chat.ID)
 	if err != nil {
 		log.Println("查询群设置失败，按普通入群处理:", err)

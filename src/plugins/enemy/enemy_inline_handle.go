@@ -1,37 +1,27 @@
 package enemy
 
 import (
-	"arknights_bot/config"
 	"arknights_bot/utils/search"
+	"strings"
+
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	gonanoid "github.com/matoous/go-nanoid/v2"
-	"strings"
 )
 
+// InlineEnemy 内联搜索敌人，选中后发出 /enemy 命令
 func InlineEnemy(c *tgbotapi.Context) error {
-	update := c.Update
-	_, name, _ := strings.Cut(update.InlineQuery.Query, "敌人-")
-	enemyList := search.GetEnemiesByName(name)
-	var inlineQueryResults []interface{}
-	for k, v := range enemyList {
+	_, name, _ := strings.Cut(c.InlineQuery.Query, "敌人-")
+	var results []interface{}
+	for enemy, thumb := range search.GetEnemiesByName(name) {
 		id, _ := gonanoid.New(32)
-		queryResult := tgbotapi.InlineQueryResultArticle{
-			ID:          id,
-			Type:        "article",
-			Title:       k,
-			Description: "查询" + k,
-			ThumbURL:    v,
-			InputMessageContent: tgbotapi.InputTextMessageContent{
-				Text: "/enemy " + k,
-			},
-		}
-		inlineQueryResults = append(inlineQueryResults, queryResult)
+		results = append(results, tgbotapi.InlineQueryResultArticle{
+			ID:                  id,
+			Type:                "article",
+			Title:               enemy,
+			Description:         "查询" + enemy,
+			ThumbURL:            thumb,
+			InputMessageContent: tgbotapi.InputTextMessageContent{Text: "/enemy " + enemy},
+		})
 	}
-	answerInlineQuery := tgbotapi.InlineConfig{
-		InlineQueryID: update.InlineQuery.ID,
-		Results:       inlineQueryResults,
-		CacheTime:     0,
-	}
-	config.Arknights.Send(answerInlineQuery)
-	return nil
+	return c.AnswerInline(results...)
 }

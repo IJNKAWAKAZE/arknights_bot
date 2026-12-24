@@ -10,36 +10,34 @@ import (
 	"strings"
 )
 
+// RecruitHandle 公招计算：图片附带 /recruit 命令
 func RecruitHandle(c *tgbotapi.Context) error {
-	update := c.Update
-	chatId := update.Message.Chat.ID
-	messageId := update.Message.MessageID
-	caption := strings.Split(update.Message.Caption, " ")
-	param := caption[len(caption)-1]
-	photos := update.Message.Photo
-	return recruit(chatId, messageId, param, photos[len(photos)-1].FileID)
+	photos := c.Message.Photo
+	return recruit(c, lastWord(c.Message.Caption), photos[len(photos)-1].FileID)
 }
 
+// ReplyRecruitHandle 公招计算：用 /recruit 回复一张截图
 func ReplyRecruitHandle(c *tgbotapi.Context) error {
-	update := c.Update
-	chatId := update.Message.Chat.ID
-	messageId := update.Message.MessageID
-	text := strings.Split(update.Message.Text, " ")
-	param := text[len(text)-1]
-	photos := update.Message.ReplyToMessage.Photo
+	photos := c.Message.ReplyToMessage.Photo
 	if len(photos) == 0 {
-		_, err := config.Arknights.ReplyText(chatId, messageId, "请回复一张公招标签的截图。")
+		_, err := c.Reply("请回复一张公招标签的截图。")
 		return err
 	}
-	return recruit(chatId, messageId, param, photos[len(photos)-1].FileID)
+	return recruit(c, lastWord(c.Message.Text), photos[len(photos)-1].FileID)
 }
 
-func recruit(chatId int64, messageId int64, param, fileId string) error {
-	var tags []string
-	file, _, err := config.Arknights.DownloadFile(fileId)
+// lastWord 取命令的最后一段作为参数，例如 "/recruit jp" 里的 jp
+func lastWord(text string) string {
+	words := strings.Split(text, " ")
+	return words[len(words)-1]
+}
+
+// recruit 识别截图里的公招标签，回复可能出现的干员。param 为 jp 时按日服识别
+func recruit(c *tgbotapi.Context, param, fileId string) error {
+	file, _, err := c.Bot.DownloadFile(fileId)
 	if err != nil {
 		log.Println("下载文件失败:", err)
-		config.Arknights.SendText(chatId, "下载文件失败，请稍后再试")
+		c.Send("下载文件失败，请稍后再试")
 		return err
 	}
 	defer file.Close()
@@ -50,12 +48,14 @@ func recruit(chatId int64, messageId int64, param, fileId string) error {
 
 	results, err := media.OCR(file, lang, engine, sep)
 	if err != nil {
-		config.Arknights.SendText(chatId, "识别失败请稍后再试")
+		c.Send("识别失败请稍后再试")
 	}
 	if results == nil {
 		log.Println("图片识别失败")
 		return nil
 	}
+
+	var tags []string
 	config.DataMu.RLock()
 	recruitTagMap := config.RecruitTagMap
 	config.DataMu.RUnlock()
@@ -66,13 +66,11 @@ func recruit(chatId int64, messageId int64, param, fileId string) error {
 		}
 	}
 	if len(tags) != 5 {
-		_, err := config.Arknights.ReplyText(chatId, messageId, "标签数量错误，请更换图片。")
-		if err != nil {
-			return err
-		}
-		return nil
+		_, err := c.Reply("标签数量错误，请更换图片。")
+		return err
 	}
-	_, _ = config.Arknights.SendChatAction(chatId, "upload_photo")
+	stop := c.UploadingPhoto()
+	defer stop()
 
 	config.DataMu.RLock()
 	recruitMissing := config.RecruitMissing
@@ -81,17 +79,9 @@ func recruit(chatId int64, messageId int64, param, fileId string) error {
 	pic, err := render.Image("Recruit.tmpl", list, render.Options{Scale: 1.5})
 	if err != nil {
 		log.Println("生成公招图片失败:", err)
-		_, err := config.Arknights.ReplyText(chatId, messageId, renderFailed)
-		if err != nil {
-			return err
-		}
-		return nil
-	}
-	sendDocument := tgbotapi.NewDocument(chatId, tgbotapi.FileBytes{Bytes: pic, Name: "recruit.jpg"})
-	sendDocument.ReplyToMessageID = messageId
-	_, err = config.Arknights.Send(sendDocument)
-	if err != nil {
+		_, err := c.Reply(renderFailed)
 		return err
 	}
-	return nil
+	_, err = c.ReplyDocument(tgbotapi.FileBytes{Bytes: pic, Name: "recruit.jpg"})
+	return err
 }

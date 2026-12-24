@@ -4,7 +4,6 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/skland"
 	"log"
-	"strings"
 	"time"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
@@ -27,46 +26,34 @@ const (
 //
 // 流程：gen_scan/login 拿二维码 -> 发图 -> 轮询 scan_status -> token_by_scan_code 换 token -> 绑定/重置
 func QRLoginHandle(c *tgbotapi.Context) error {
-	callBack := c.Update
-	callbackQuery := callBack.CallbackQuery
-	c.Answer("")
-
 	mode := qrModeBind
-	if d := strings.Split(callBack.CallbackData(), ","); len(d) >= 2 && d[1] == qrModeReset {
+	if c.Arg(0) == qrModeReset {
 		mode = qrModeReset
 	}
-
-	chatId := callbackQuery.Message.Chat.ID
-	userId := callbackQuery.From.ID
-	userName := callbackQuery.From.FullName()
-
 	c.Delete()
 
 	login, err := skland.GenScanLogin()
 	if err != nil {
-		config.Arknights.SendText(chatId, err.Error())
+		c.Send(err.Error())
 		return err
 	}
-
 	png, err := qrcode.Encode(login.ScanUrl, qrcode.Medium, 512)
 	if err != nil {
-		config.Arknights.SendText(chatId, "二维码生成失败，请重试")
+		c.Send("二维码生成失败，请重试")
 		return err
 	}
 
-	photo := tgbotapi.NewPhoto(chatId, tgbotapi.FileBytes{Bytes: png, Name: "qr_login.png"})
+	caption := "📷 请用「森空岛」App 扫码登录\n" +
+		"扫码后还需在手机上点击确认，二维码 2 分钟内有效\n" +
+		"国际服请返回上一页，使用 Token 方式绑定"
 	if mode == qrModeReset {
-		photo.Caption = "📷 请用「森空岛」App 扫码，刷新当前账号的登录凭证\n" +
+		caption = "📷 请用「森空岛」App 扫码，刷新当前账号的登录凭证\n" +
 			"扫码后还需在手机上点击确认，二维码 2 分钟内有效\n" +
 			"国际服请返回上一页，使用 Token 方式重设"
-	} else {
-		photo.Caption = "📷 请用「森空岛」App 扫码登录\n" +
-			"扫码后还需在手机上点击确认，二维码 2 分钟内有效\n" +
-			"国际服请返回上一页，使用 Token 方式绑定"
 	}
-	config.Arknights.Send(photo)
+	c.SendPhoto(tgbotapi.FileBytes{Bytes: png, Name: "qr_login.png"}, tgbotapi.WithCaption(caption))
 
-	go pollScanLogin(chatId, userId, userName, mode, login.ScanId)
+	go pollScanLogin(c.ChatID(), c.UserID(), c.CallbackQuery.From.FullName(), mode, login.ScanId)
 	return nil
 }
 
