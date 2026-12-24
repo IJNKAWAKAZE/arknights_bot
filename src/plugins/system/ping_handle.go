@@ -8,7 +8,8 @@ import (
 )
 
 // PingHandle 存活测试
-func PingHandle(update tgbotapi.Update) error {
+func PingHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	chatId := update.Message.Chat.ID
 	messageId := update.Message.MessageID
 	sendSticker := tgbotapi.NewSticker(chatId, tgbotapi.FileID(viper.GetString("sticker.ping")))

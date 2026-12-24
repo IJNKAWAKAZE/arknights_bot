@@ -26,9 +26,10 @@ const (
 // callback data: qrLogin,reset      -> 重设 token
 //
 // 流程：gen_scan/login 拿二维码 -> 发图 -> 轮询 scan_status -> token_by_scan_code 换 token -> 绑定/重置
-func QRLoginHandle(callBack tgbotapi.Update) error {
+func QRLoginHandle(c *tgbotapi.Context) error {
+	callBack := c.Update
 	callbackQuery := callBack.CallbackQuery
-	callbackQuery.Answer(false, "")
+	c.Answer("")
 
 	mode := qrModeBind
 	if d := strings.Split(callBack.CallbackData(), ","); len(d) >= 2 && d[1] == qrModeReset {
@@ -39,7 +40,7 @@ func QRLoginHandle(callBack tgbotapi.Update) error {
 	userId := callbackQuery.From.ID
 	userName := callbackQuery.From.FullName()
 
-	callbackQuery.Message.Delete()
+	c.Delete()
 
 	login, err := skland.GenScanLogin()
 	if err != nil {

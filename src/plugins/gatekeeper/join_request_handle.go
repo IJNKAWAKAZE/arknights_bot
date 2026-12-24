@@ -5,7 +5,8 @@ import (
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
 
-func JoinRequestHandle(update tgbotapi.Update) error {
+func JoinRequestHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	joined, err := repo.GetGroup(update.ChatJoinRequest.Chat.ID)
 	if err != nil {
 		return err

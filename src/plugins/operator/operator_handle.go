@@ -13,13 +13,14 @@ import (
 )
 
 // OperatorHandle 干员查询
-func OperatorHandle(update tgbotapi.Update) error {
+func OperatorHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	text := "干员-"
 	chatId := update.Message.Chat.ID
 	messageId := update.Message.MessageID
 	name := update.Message.CommandArguments()
 	if name == "" {
-		update.Message.Delete()
+		c.Delete()
 		inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
 			tgbotapi.NewInlineKeyboardRow(
 				tgbotapi.InlineKeyboardButton{

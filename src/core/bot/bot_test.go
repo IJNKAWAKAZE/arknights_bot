@@ -35,7 +35,7 @@ func TestDenied(t *testing.T) {
 		}
 	}
 	role = "creator"
-	b.SetOwnerID(7)
+	b.OwnerID = 7
 	testkit.Feed(t, testkit.GroupMessage(-1, 7, "/lottery"), testkit.GroupMessage(-1, 7, "/kill"))
 	if runs != 2 {
 		t.Errorf("有权限时应执行两次，实际 %d", runs)

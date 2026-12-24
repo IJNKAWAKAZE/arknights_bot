@@ -10,11 +10,12 @@ import (
 )
 
 // ReportHandle 举报
-func ReportHandle(update tgbotapi.Update) error {
+func ReportHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	message := update.Message
 	chatId := message.Chat.ID
 
-	message.Delete()
+	c.Delete()
 
 	if message.ReplyToMessage != nil {
 		replyToMessage := message.ReplyToMessage

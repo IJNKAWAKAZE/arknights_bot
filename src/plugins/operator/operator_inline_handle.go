@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-func InlineOperator(update tgbotapi.Update) error {
+func InlineOperator(c *tgbotapi.Context) error {
+	update := c.Update
 	_, name, _ := strings.Cut(update.InlineQuery.Query, "干员-")
 	operatorList := search.GetOperatorsByName(name)
 	var inlineQueryResults []interface{}

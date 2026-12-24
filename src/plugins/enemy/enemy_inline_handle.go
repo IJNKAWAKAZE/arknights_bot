@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-func InlineEnemy(update tgbotapi.Update) error {
+func InlineEnemy(c *tgbotapi.Context) error {
+	update := c.Update
 	_, name, _ := strings.Cut(update.InlineQuery.Query, "敌人-")
 	enemyList := search.GetEnemiesByName(name)
 	var inlineQueryResults []interface{}

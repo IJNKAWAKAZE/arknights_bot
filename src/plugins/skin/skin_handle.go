@@ -11,13 +11,14 @@ import (
 )
 
 // SkinHandle 干员皮肤查询
-func SkinHandle(update tgbotapi.Update) error {
+func SkinHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	text := "皮肤-"
 	chatId := update.Message.Chat.ID
 	messageId := update.Message.MessageID
 	name := update.Message.CommandArguments()
 	if name == "" {
-		update.Message.Delete()
+		c.Delete()
 		inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
 			tgbotapi.NewInlineKeyboardRow(
 				tgbotapi.InlineKeyboardButton{

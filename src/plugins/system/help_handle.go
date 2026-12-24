@@ -18,7 +18,8 @@ var (
 const renderFailed = "图片生成失败，请稍后重试。"
 
 // HelpHandle 帮助
-func HelpHandle(update tgbotapi.Update) error {
+func HelpHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	chatId := update.Message.Chat.ID
 	messageId := update.Message.MessageID
 

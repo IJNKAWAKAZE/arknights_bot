@@ -43,9 +43,10 @@ func getBindCandidate(chatId int64, uid string) (player skland.Player, sklandId 
 }
 
 // ChooseServer 选择服务器
-func ChooseServer(callBack tgbotapi.Update) error {
+func ChooseServer(c *tgbotapi.Context) error {
+	callBack := c.Update
 	callbackQuery := callBack.CallbackQuery
-	callbackQuery.Answer(false, "")
+	c.Answer("")
 	data := callBack.CallbackData()
 	d := strings.Split(data, ",")
 
@@ -83,14 +84,15 @@ func ChooseServer(callBack tgbotapi.Update) error {
 	sendMessage.ReplyMarkup = kb
 	config.Arknights.SetWaitMessage(userId, operType, serverName)
 	config.Arknights.Send(sendMessage)
-	callbackQuery.Message.Delete()
+	c.Delete()
 	return nil
 }
 
 // ChoosePlayer 选择绑定角色
-func ChoosePlayer(callBack tgbotapi.Update) error {
+func ChoosePlayer(c *tgbotapi.Context) error {
+	callBack := c.Update
 	callbackQuery := callBack.CallbackQuery
-	callbackQuery.Answer(false, "")
+	c.Answer("")
 	data := callBack.CallbackData()
 	d := strings.Split(data, ",")
 
@@ -149,9 +151,10 @@ func ChoosePlayer(callBack tgbotapi.Update) error {
 }
 
 // UnbindPlayer 解绑角色
-func UnbindPlayer(callBack tgbotapi.Update) error {
+func UnbindPlayer(c *tgbotapi.Context) error {
+	callBack := c.Update
 	callbackQuery := callBack.CallbackQuery
-	callbackQuery.Answer(false, "")
+	c.Answer("")
 	data := callBack.CallbackData()
 	d := strings.Split(data, ",")
 
@@ -172,6 +175,6 @@ func UnbindPlayer(callBack tgbotapi.Update) error {
 		text += "\n已没有绑定的角色，保存的登录凭据已一并删除。"
 	}
 	config.Arknights.SendText(chatId, text)
-	callbackQuery.Message.Delete()
+	c.Delete()
 	return nil
 }

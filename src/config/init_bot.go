@@ -18,7 +18,7 @@ func Bot() error {
 		return err
 	}
 	Arknights = bot.AddHandle()
-	Arknights.SetOwnerID(viper.GetInt64("bot.owner"))
+	Arknights.OwnerID = viper.GetInt64("bot.owner")
 	// 保留升级 SDK 前的命令日志（新版 SDK 默认关闭）
 	Arknights.LogCommands = true
 	Arknights.OnError = func(c *tgbotapi.Context, err error) {

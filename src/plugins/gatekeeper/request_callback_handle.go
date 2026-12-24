@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-func RequestCallBackData(callBack tgbotapi.Update) error {
+func RequestCallBackData(c *tgbotapi.Context) error {
+	callBack := c.Update
 	callbackQuery := callBack.CallbackQuery
 	data := callBack.CallbackData()
 	d := strings.Split(data, ",")
@@ -22,12 +23,12 @@ func RequestCallBackData(callBack tgbotapi.Update) error {
 
 	if p, ok := verifySet.take(chatId, userId); ok {
 		if d[3] != p.Answer {
-			callbackQuery.Answer(true, "验证未通过")
+			c.Alert("验证未通过")
 			auditJoin(chatId, userId, callbackQuery.From.FullName(), "拒绝", "入群申请验证答错")
 			config.Arknights.DeclineChatJoinRequest(chatId, userId)
 			log.Printf("入群验证：拒绝用户 %d（%s）加入群 %d，原因：答错", userId, callbackQuery.From.FullName(), chatId)
 		} else {
-			callbackQuery.Answer(true, "验证通过！")
+			c.Alert("验证通过！")
 			auditJoin(chatId, userId, callbackQuery.From.FullName(), "验证通过", "入群申请验证答对")
 			config.Arknights.ApproveChatJoinRequest(chatId, userId)
 			log.Printf("入群验证：通过用户 %d（%s）加入群 %d，原因：答对", userId, callbackQuery.From.FullName(), chatId)
@@ -40,7 +41,7 @@ func RequestCallBackData(callBack tgbotapi.Update) error {
 				log.Println("发送入群欢迎失败:", err)
 			}
 		}
-		callbackQuery.Delete()
+		c.Delete()
 	}
 	return nil
 }

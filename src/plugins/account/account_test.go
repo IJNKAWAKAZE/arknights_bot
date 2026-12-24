@@ -56,7 +56,7 @@ func TestRebindUpdatesAccount(t *testing.T) {
 		}
 		return nil, nil
 	})
-	config.Arknights.NewCallBackProcessor("bind", ChoosePlayer)
+	config.Arknights.Callback("bind", ChoosePlayer)
 	setBindSession(user, "sk2", []*skland.Player{
 		{Uid: "100", NickName: "甲", ChannelName: "官服"}, {Uid: "200", NickName: "乙", ChannelName: "官服"}})
 	testkit.Feed(t, testkit.Click(user, user, "bind,100"))
@@ -96,7 +96,7 @@ func TestUnbindDeletesUnusedCredentials(t *testing.T) {
 				}
 				return rows, nil
 			})
-			config.Arknights.NewCallBackProcessor("unbind", UnbindPlayer)
+			config.Arknights.Callback("unbind", UnbindPlayer)
 			testkit.Feed(t, testkit.Click(user, user, "unbind,100"))
 			if got := db.Execs(); !strings.Contains(got, tc.want) || strings.Contains(got, tc.not) {
 				t.Errorf("执行的语句:\n%s", got)

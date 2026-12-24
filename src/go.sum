@@ -189,6 +189,8 @@ github.com/ianlancetaylor/demangle v0.0.0-20181102032728-5e5cf60278f6/go.mod h1:
 github.com/ianlancetaylor/demangle v0.0.0-20200824232613-28f6c0f3b639/go.mod h1:aSSvb/t6k1mPoxDqO4vJh6VOCGPwU4O0C2/Eqndh1Sc=
 github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261216062459-57b3e5cb45c8 h1:IbaLdLp8xTkxjedwM61WD2wItfDhXIlzFjfxbtvueCY=
 github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261216062459-57b3e5cb45c8/go.mod h1:jXTw4A2ySR+sof3J4R/ODl99MwFqeoXbWyyhWACGh+E=
+github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224041308-62ee40ac1646 h1:FPgJlq6PlBoLbE2GDbKh1vCPxkSyWiwDDqX0llhNwII=
+github.com/ijnkawakaze/telegram-bot-api v1.1.2-0.20261224041308-62ee40ac1646/go.mod h1:jXTw4A2ySR+sof3J4R/ODl99MwFqeoXbWyyhWACGh+E=
 github.com/jinzhu/inflection v1.0.0 h1:K317FqzuhWc8YvSVlFMCCUb36O/S9MCKRDI7QkRKD/E=
 github.com/jinzhu/inflection v1.0.0/go.mod h1:h+uFLlag+Qp1Va5pdKtLDYj+kHp5pxUVkryuEj+Srlc=
 github.com/jinzhu/now v1.1.4/go.mod h1:d3SSVoowX0Lcu0IBviAWJpolVfI5UJVZZ7cO71lE/z8=

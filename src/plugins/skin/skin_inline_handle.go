@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-func InlineSkin(update tgbotapi.Update) error {
+func InlineSkin(c *tgbotapi.Context) error {
+	update := c.Update
 	_, name, _ := strings.Cut(update.InlineQuery.Query, "皮肤-")
 	operatorList := search.GetOperatorsByName(name)
 	var inlineQueryResults []interface{}

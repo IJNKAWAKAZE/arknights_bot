@@ -9,7 +9,8 @@ import (
 )
 
 // BindHandle 绑定角色
-func BindHandle(update tgbotapi.Update) error {
+func BindHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	chatId := update.Message.Chat.ID
 	kb := tgbotapi.NewKeyboard().
 		Row(tgbotapi.Btn("国服", "chooseServer", "国服", "setToken"), tgbotapi.Btn("国际服", "chooseServer", "国际服", "setToken")).
@@ -57,7 +58,8 @@ func loginByMessage(c *tgbotapi.Context, waitKey string) (token, serverName stri
 }
 
 // CancelHandle 取消操作
-func CancelHandle(update tgbotapi.Update) error {
+func CancelHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	chatId := update.Message.Chat.ID
 	userId := update.Message.From.ID
 	config.Arknights.ClearWaitMessage(userId)

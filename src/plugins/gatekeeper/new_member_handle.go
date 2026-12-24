@@ -8,7 +8,8 @@ import (
 	"log"
 )
 
-func NewMemberHandle(update tgbotapi.Update) error {
+func NewMemberHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	message := update.Message
 	joined, err := repo.GetGroup(message.Chat.ID)
 	if err != nil {
@@ -33,7 +34,7 @@ func NewMemberHandle(update tgbotapi.Update) error {
 			if hasAdWord(member.FullName()) {
 				log.Printf("入群验证：用户 %d 昵称含广告词，踢出", userId)
 				auditJoin(chatId, userId, member.FullName(), "踢出", "昵称含广告词")
-				message.Delete()
+				c.Delete()
 				config.Arknights.BanChatMember(chatId, userId)
 				return nil
 			}
@@ -43,7 +44,7 @@ func NewMemberHandle(update tgbotapi.Update) error {
 			} else if hasAdWord(chat.Bio) {
 				log.Printf("入群验证：用户 %d bio 含广告词，踢出", userId)
 				auditJoin(chatId, userId, member.FullName(), "踢出", "bio 含广告词")
-				message.Delete()
+				c.Delete()
 				config.Arknights.BanChatMember(chatId, userId)
 				return nil
 			}

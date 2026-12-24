@@ -7,7 +7,8 @@ import (
 )
 
 // SetTokenHandle 重设token
-func SetTokenHandle(update tgbotapi.Update) error {
+func SetTokenHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	chatId := update.Message.Chat.ID
 	userId := update.Message.From.ID
 

@@ -58,16 +58,16 @@ func setup(t *testing.T, group testkit.Row) *testkit.Telegram {
 	return tg
 }
 
-func join() tgbotapi.Update {
+func join() *tgbotapi.Context {
 	var u tgbotapi.Update
 	_ = json.Unmarshal([]byte(fmt.Sprintf(`{"message":{"message_id":5,"chat":{"id":%d,"type":"supergroup"},"from":{"id":7,"first_name":"U"},"new_chat_members":[{"id":7,"first_name":"U"}]}}`, chat)), &u)
-	return u
+	return config.Arknights.NewContext(u)
 }
 
-func answer(name string) tgbotapi.Update {
+func answer(name string) *tgbotapi.Context {
 	var u tgbotapi.Update
 	_ = json.Unmarshal([]byte(fmt.Sprintf(`{"callback_query":{"id":"1","from":{"id":7,"first_name":"U"},"data":"verify,7,%s,5","message":{"message_id":50,"chat":{"id":%d,"type":"supergroup"}}}}`, name, chat)), &u)
-	return u
+	return config.Arknights.NewContext(u)
 }
 
 func savedCount(t *testing.T) int64 {

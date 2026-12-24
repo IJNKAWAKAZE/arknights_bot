@@ -8,7 +8,8 @@ import (
 )
 
 // UnbindHandle 解绑角色
-func UnbindHandle(update tgbotapi.Update) error {
+func UnbindHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	chatId := update.Message.Chat.ID
 	userId := update.Message.From.ID
 	players, err := repo.GetPlayersByUserId(userId)

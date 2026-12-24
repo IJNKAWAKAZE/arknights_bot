@@ -29,7 +29,7 @@ func QuizHandle(c *tgbotapi.Context) error {
 		return notice.Send(c, notice.Notice{Text: text, NoReply: true, AutoClean: true})
 	}
 
-	c.Message.Delete()
+	c.Delete()
 
 	if param == "on" || param == "off" {
 		if !config.Arknights.IsAdmin(chatId, c.UserID()) {

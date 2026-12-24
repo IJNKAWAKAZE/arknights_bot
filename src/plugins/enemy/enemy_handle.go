@@ -12,13 +12,14 @@ import (
 )
 
 // EnemyHandle 敌人查询
-func EnemyHandle(update tgbotapi.Update) error {
+func EnemyHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	text := "敌人-"
 	chatId := update.Message.Chat.ID
 	messageId := update.Message.MessageID
 	name := update.Message.CommandArguments()
 	if name == "" {
-		update.Message.Delete()
+		c.Delete()
 		inlineKeyboardMarkup := tgbotapi.NewInlineKeyboardMarkup(
 			tgbotapi.NewInlineKeyboardRow(
 				tgbotapi.InlineKeyboardButton{

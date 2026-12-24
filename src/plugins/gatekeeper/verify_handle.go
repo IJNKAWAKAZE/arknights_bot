@@ -9,6 +9,7 @@ import (
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"log"
 	"math/rand/v2"
+	"time"
 )
 
 // optionCount 是每道题的选项数
@@ -50,7 +51,7 @@ func VerifyMember(message *tgbotapi.Message) {
 	// 先登记再禁言：中途重启时才知道有谁被禁言了
 	p := verifySet.add(pending{ChatID: chatId, UserID: userId, Name: name, Answer: correct.Name, JoinMessageID: messageId})
 	// 限制用户发送消息
-	if _, err := config.Arknights.RestrictChatMember(chatId, userId, tgbotapi.NoMessagesPermission); err != nil {
+	if _, err := config.Arknights.MuteMember(chatId, userId, time.Time{}); err != nil {
 		log.Println("入群验证：禁言失败:", err)
 		verifySet.takeIf(chatId, userId, p.ID)
 		return
@@ -71,7 +72,7 @@ func VerifyMember(message *tgbotapi.Message) {
 	if err != nil {
 		log.Printf("发送图片失败：%s，原因：%s", correct.Skins[0].Url, err.Error())
 		auditJoin(chatId, userId, name, "未验证放行", "发送验证图片失败，恢复发言权限")
-		config.Arknights.RestrictChatMember(chatId, userId, tgbotapi.AllPermissions)
+		config.Arknights.UnrestrictMember(chatId, userId)
 		verifySet.takeIf(chatId, userId, p.ID)
 		return
 	}

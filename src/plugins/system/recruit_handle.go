@@ -10,7 +10,8 @@ import (
 	"strings"
 )
 
-func RecruitHandle(update tgbotapi.Update) error {
+func RecruitHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	chatId := update.Message.Chat.ID
 	messageId := update.Message.MessageID
 	caption := strings.Split(update.Message.Caption, " ")
@@ -19,7 +20,8 @@ func RecruitHandle(update tgbotapi.Update) error {
 	return recruit(chatId, messageId, param, photos[len(photos)-1].FileID)
 }
 
-func ReplyRecruitHandle(update tgbotapi.Update) error {
+func ReplyRecruitHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	chatId := update.Message.Chat.ID
 	messageId := update.Message.MessageID
 	text := strings.Split(update.Message.Text, " ")

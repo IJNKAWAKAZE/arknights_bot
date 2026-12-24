@@ -9,7 +9,8 @@ import (
 )
 
 // CalendarHandle 活动日历
-func CalendarHandle(update tgbotapi.Update) error {
+func CalendarHandle(c *tgbotapi.Context) error {
+	update := c.Update
 	chatId := update.Message.Chat.ID
 	messageId := update.Message.MessageID
 

@@ -9,7 +9,8 @@ import (
 )
 
 // Report 举报
-func Report(callBack tgbotapi.Update) error {
+func Report(c *tgbotapi.Context) error {
+	callBack := c.Update
 	callbackQuery := callBack.CallbackQuery
 	data := callBack.CallbackData()
 	d := strings.Split(data, ",")
@@ -24,7 +25,7 @@ func Report(callBack tgbotapi.Update) error {
 	targetMessageId, _ := strconv.ParseInt(d[3], 10, 64)
 
 	if !config.Arknights.IsAdminWithPermissions(chatId, userId, tgbotapi.AdminCanRestrictMembers) {
-		callbackQuery.Answer(true, "无使用权限！")
+		c.Alert("无使用权限！")
 		return nil
 	}
 
@@ -35,7 +36,7 @@ func Report(callBack tgbotapi.Update) error {
 		config.Arknights.Send(delMsg)
 
 	}
-	callbackQuery.Delete()
-	callbackQuery.Answer(false, "")
+	c.Delete()
+	c.Answer("")
 	return nil
 }
