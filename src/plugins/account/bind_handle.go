@@ -25,20 +25,20 @@ const (
 
 // SetToken 设置token
 func SetToken(c *tgbotapi.Context) error {
-	token, serverName, account, err := loginByMessage(c, WaitSetToken)
+	cred, err := loginByMessage(c, WaitSetToken)
 	if err != nil {
 		return err
 	}
-	return finishBind(c.ChatID(), c.UserID(), c.Msg().From.FullName(), serverName, token, account)
+	return finishBind(c.ChatID(), c.UserID(), c.Msg().From.FullName(), cred)
 }
 
 // login 登录森空岛，测试时替换
 var login = skland.Login
 
 // loginByMessage 用收到的 token 登录。失败时继续等待，用户可以直接重新发送。
-func loginByMessage(c *tgbotapi.Context, waitKey string) (token, serverName string, account skland.Account, err error) {
-	serverName, _ = c.WaitData().(string)
-	token = strings.TrimSpace(c.Msg().Text)
+func loginByMessage(c *tgbotapi.Context, waitKey string) (skland.Credentials, error) {
+	serverName, _ := c.WaitData().(string)
+	token := strings.TrimSpace(c.Msg().Text)
 	stop := c.Typing()
 	defer stop()
 
@@ -47,12 +47,12 @@ func loginByMessage(c *tgbotapi.Context, waitKey string) (token, serverName stri
 	if json.Unmarshal([]byte(token), &userToken) == nil && userToken.Data.Content != "" {
 		token = userToken.Data.Content
 	}
-	account, err = login(token, serverName)
+	cred, err := login(token, skland.Server(serverName))
 	if err != nil {
 		c.Wait(waitKey, serverName)
 		c.Send("登录失败！请检查token是否正确，然后重新发送，或使用 /cancel 取消。")
 	}
-	return
+	return cred, err
 }
 
 // CancelHandle 取消操作

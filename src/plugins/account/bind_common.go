@@ -10,17 +10,17 @@ import (
 )
 
 // finishBind 登录成功后的收尾：落库 + 抛出可选角色
-func finishBind(chatId, userId int64, userName, serverName, token string, account skland.Account) error {
-	userAccount, found, err := repo.GetAccountBySklandId(userId, account.UserId)
+func finishBind(chatId, userId int64, userName string, cred skland.Credentials) error {
+	userAccount, found, err := repo.GetAccountBySklandId(userId, cred.UserID)
 	if err := repo.Check(err, chatId); err != nil {
 		return err
 	}
 	if found {
 		// 更新账户信息
-		userAccount.ServerName = serverName
-		userAccount.HypergryphToken = token
-		userAccount.SklandToken = account.Skland.Token
-		userAccount.SklandCred = account.Skland.Cred
+		userAccount.ServerName = string(cred.Server)
+		userAccount.HypergryphToken = cred.HypergryphToken
+		userAccount.SklandToken = cred.Token
+		userAccount.SklandCred = cred.Cred
 		if err := repo.Check(repo.SaveAccount(&userAccount), chatId); err != nil {
 			return err
 		}
@@ -29,11 +29,11 @@ func finishBind(chatId, userId int64, userName, serverName, token string, accoun
 		userAccount = model.UserAccount{
 			UserName:        userName,
 			UserNumber:      userId,
-			HypergryphToken: token,
-			SklandToken:     account.Skland.Token,
-			SklandCred:      account.Skland.Cred,
-			SklandId:        account.UserId,
-			ServerName:      serverName,
+			HypergryphToken: cred.HypergryphToken,
+			SklandToken:     cred.Token,
+			SklandCred:      cred.Cred,
+			SklandId:        cred.UserID,
+			ServerName:      string(cred.Server),
 		}
 		if err := repo.Check(repo.CreateAccount(&userAccount), chatId); err != nil {
 			return err
@@ -42,13 +42,13 @@ func finishBind(chatId, userId int64, userName, serverName, token string, accoun
 	config.Arknights.ClearWaitMessage(userId)
 
 	// 获取角色列表
-	players, err := skland.ArknightsPlayers(account.Skland, userAccount.ServerName)
+	players, err := skland.NewClient(cred).Players()
 	if err != nil || len(players) == 0 {
 		config.Arknights.SendText(chatId, "未查询到绑定角色！")
 		return err
 	}
 
-	setBindSession(chatId, account.UserId, players)
+	setBindSession(chatId, cred.UserID, players)
 	kb := tgbotapi.NewKeyboard()
 	for _, player := range players {
 		kb.Row(tgbotapi.Btn(fmt.Sprintf("%s(%s)", player.NickName, player.ChannelName), "bind", player.Uid))
@@ -58,8 +58,8 @@ func finishBind(chatId, userId int64, userName, serverName, token string, accoun
 }
 
 // finishReset 重设 token 后的收尾：只刷新凭据，不重选角色
-func finishReset(chatId, userId int64, token string, account skland.Account) error {
-	userAccount, found, err := repo.GetAccountBySklandId(userId, account.UserId)
+func finishReset(chatId, userId int64, cred skland.Credentials) error {
+	userAccount, found, err := repo.GetAccountBySklandId(userId, cred.UserID)
 	if err := repo.Check(err, chatId); err != nil {
 		return err
 	}
@@ -70,9 +70,9 @@ func finishReset(chatId, userId int64, token string, account skland.Account) err
 		return nil
 	}
 
-	userAccount.HypergryphToken = token
-	userAccount.SklandToken = account.Skland.Token
-	userAccount.SklandCred = account.Skland.Cred
+	userAccount.HypergryphToken = cred.HypergryphToken
+	userAccount.SklandToken = cred.Token
+	userAccount.SklandCred = cred.Cred
 	if err := repo.Check(repo.SaveAccount(&userAccount), chatId); err != nil {
 		return err
 	}

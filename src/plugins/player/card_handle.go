@@ -13,7 +13,7 @@ import (
 
 // CardHandle 我的名片
 var CardHandle = command{
-	cnOnly: true,
+	cnOnly: globalNotAdapted,
 	run:    page{template: "Card.tmpl", scale: 1}.show(loadCard),
 }.handle
 
@@ -79,7 +79,7 @@ func init() {
 
 func loadCard(q *query) (any, error) {
 	var playerCard PlayerCard
-	playerData, skAccount, err := q.loadPlayer()
+	playerData, err := q.loadPlayer()
 	if err != nil {
 		return nil, err
 	}
@@ -88,15 +88,15 @@ func loadCard(q *query) (any, error) {
 		return nil, err
 	}
 	playerCard.ServerName = userPlayer.ServerName
-	playerCultivate, err := q.loadCultivate(skAccount)
+	playerCultivate, err := q.Skland.Cultivate(q.UID)
 	if err != nil {
 		return nil, err
 	}
-	playerCards, err := skland.GetPlayerCards(skAccount, q.Account.ServerName)
+	playerCards, err := q.Skland.Cards()
 	if err != nil {
 		return nil, err
 	}
-	if playerCards == nil || len(playerCards.List) == 0 {
+	if len(playerCards.List) == 0 {
 		return nil, errors.New("森空岛未返回名片数据")
 	}
 	// 计算模组数据

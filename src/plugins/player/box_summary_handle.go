@@ -10,7 +10,7 @@ import (
 
 // BoxSummaryHandle 干员信息汇总
 var BoxSummaryHandle = command{
-	cnOnly: true,
+	cnOnly: cnOperatorList,
 	run:    page{template: "BoxSummary.tmpl", scale: 1.5, document: "box_summary.jpg"}.show(loadBoxSummary),
 }.handle
 

@@ -11,6 +11,7 @@ type Cmd struct {
 	Desc   string
 	Param  string
 	IsBind bool
+	CNOnly bool // 只支持国服，要和 plugins/player 里各命令的 cnOnly 保持一致
 }
 
 // helpPage 帮助页的指令列表
@@ -40,30 +41,30 @@ func helpPage() HelpCmd {
 	publicCmds = append(publicCmds, Cmd{Cmd: "/ap", Desc: "开启理智提醒", Param: "on", IsBind: true})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/ap", Desc: "关闭理智提醒", Param: "off", IsBind: true})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/ap", Desc: "设理智提醒阈值", Param: "thr [1-100]", IsBind: true})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/state", Desc: "当前状态", Param: "", IsBind: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/state", Desc: "当前状态", Param: "", IsBind: true, CNOnly: true})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/box", Desc: "我的干员(默认6星)", Param: "", IsBind: true})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/box", Desc: "所有干员", Param: "all", IsBind: true})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/box", Desc: "对应星级干员", Param: "5,6", IsBind: true})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/box_detail", Desc: "干员详情(默认6星)", Param: "", IsBind: true})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/box_detail", Desc: "对应星级干员", Param: "5", IsBind: true})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/box_summary", Desc: "干员信息汇总", Param: "", IsBind: true})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/missing", Desc: "未获取干员(默认6星)", Param: "", IsBind: true})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/missing", Desc: "所有未获取干员", Param: "all", IsBind: true})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/missing", Desc: "对应星级未获取干员", Param: "5,6", IsBind: true})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/card", Desc: "我的名片", Param: "", IsBind: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/box_detail", Desc: "干员详情(默认6星)", Param: "", IsBind: true, CNOnly: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/box_detail", Desc: "对应星级干员", Param: "5", IsBind: true, CNOnly: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/box_summary", Desc: "干员信息汇总", Param: "", IsBind: true, CNOnly: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/missing", Desc: "未获取干员(默认6星)", Param: "", IsBind: true, CNOnly: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/missing", Desc: "所有未获取干员", Param: "all", IsBind: true, CNOnly: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/missing", Desc: "对应星级未获取干员", Param: "5,6", IsBind: true, CNOnly: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/card", Desc: "我的名片", Param: "", IsBind: true, CNOnly: true})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/base", Desc: "基建信息", Param: "", IsBind: true})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/gacha", Desc: "抽卡记录", Param: "", IsBind: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/gacha", Desc: "抽卡记录", Param: "", IsBind: true, CNOnly: true})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/operator", Desc: "干员查询", Param: "", IsBind: false})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/skin", Desc: "干员皮肤查询", Param: "", IsBind: false})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/enemy", Desc: "敌人查询", Param: "", IsBind: false})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/report", Desc: "举报", Param: "", IsBind: false})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/quiz", Desc: "云玩家检测", Param: "", IsBind: false})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/quiz", Desc: "云玩家检测(困难)", Param: "h", IsBind: false})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/redeem", Desc: "CDK兑换", Param: "[CDK]", IsBind: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/redeem", Desc: "CDK兑换", Param: "[CDK]", IsBind: true, CNOnly: true})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/headhunt", Desc: "寻访模拟", Param: "", IsBind: false})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/recruit", Desc: "公招计算(图片附带)", Param: "", IsBind: false})
 	publicCmds = append(publicCmds, Cmd{Cmd: "/calendar", Desc: "活动日历", Param: "", IsBind: false})
-	publicCmds = append(publicCmds, Cmd{Cmd: "/depot", Desc: "我的仓库", Param: "", IsBind: true})
+	publicCmds = append(publicCmds, Cmd{Cmd: "/depot", Desc: "我的仓库", Param: "", IsBind: true, CNOnly: true})
 
 	// 管理员指令
 	adminCmds = append(adminCmds, Cmd{Cmd: "/news", Desc: "开启/关闭动态推送", Param: "", IsBind: false})

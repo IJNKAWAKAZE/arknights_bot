@@ -1,7 +1,6 @@
 package player
 
 import (
-	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"arknights_bot/utils/search"
@@ -12,7 +11,7 @@ import (
 
 // GachaHandle 抽卡记录
 var GachaHandle = command{
-	cnOnly: true,
+	cnOnly: noGlobalAPI,
 	run:    page{template: "Gacha.tmpl", scale: 1.5, waitMs: 3000, document: "gacha.jpg"}.show(loadGacha),
 }.handle
 
@@ -78,7 +77,7 @@ func loadGacha(q *query) (any, error) {
 
 // syncGacha 把上次查询之后的新抽卡记录保存到数据库
 func syncGacha(q *query) error {
-	chars, err := skland.GetPlayerGacha(q.Account.HypergryphToken, q.UID)
+	chars, err := q.Skland.Gacha(q.UID)
 	if err != nil {
 		return err
 	}

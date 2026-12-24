@@ -4,7 +4,7 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/notice"
-	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"fmt"
 	"log"
@@ -12,8 +12,10 @@ import (
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
 
-// signGamePlayer 调森空岛签到，测试时会换成假的
-var signGamePlayer = skland.SignGamePlayer
+// signGamePlayer 调森空岛给角色签到，测试时会换成假的
+var signGamePlayer = func(userAccount model.UserAccount, uid string) (award string, alreadySigned bool, err error) {
+	return account.Client(userAccount).Sign(uid)
+}
 
 // notifyModes 是 /sign 的通知模式参数，序号即数据库里的 notify_mode
 var notifyModes = []struct{ param, text string }{
@@ -72,14 +74,9 @@ func signByUid(c *tgbotapi.Context, uid string) error {
 	if !found || !hasAccount {
 		return notice.Send(c, notice.Notice{Text: "未找到该角色，可能已经解绑。", NoReply: true, AutoClean: true})
 	}
-	var skAccount skland.Account
-	skAccount.Hypergryph.Token = userAccount.HypergryphToken
-	skAccount.Skland.Token = userAccount.SklandToken
-	skAccount.Skland.Cred = userAccount.SklandCred
-
 	stop := c.Typing()
 	defer stop()
-	award, hasSigned, err := signGamePlayer(player.Uid, skAccount, userAccount.ServerName)
+	award, hasSigned, err := signGamePlayer(userAccount, player.Uid)
 	if err != nil {
 		log.Println(player.PlayerName, err)
 		_, err := c.Send(fmt.Sprintf("角色 %s 签到失败！\n失败原因:%s", player.PlayerName, err.Error()),

@@ -25,9 +25,9 @@ func SetTokenHandle(c *tgbotapi.Context) error {
 
 // ResetToken 重设token
 func ResetToken(c *tgbotapi.Context) error {
-	token, _, account, err := loginByMessage(c, WaitResetToken)
+	cred, err := loginByMessage(c, WaitResetToken)
 	if err != nil {
 		return err
 	}
-	return finishReset(c.ChatID(), c.UserID(), token, account)
+	return finishReset(c.ChatID(), c.UserID(), cred)
 }

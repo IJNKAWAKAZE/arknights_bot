@@ -16,7 +16,7 @@ var BoxHandle = command{
 }.handle
 
 func loadBox(q *query) (any, error) {
-	data, _, err := q.loadPlayer()
+	data, err := q.loadPlayer()
 	if err != nil {
 		return nil, err
 	}

@@ -9,7 +9,7 @@ import (
 
 // BoxDetailHandle 干员详情
 var BoxDetailHandle = command{
-	cnOnly: true,
+	cnOnly: globalNotAdapted,
 	check:  checkRarity,
 	run:    page{template: "BoxDetail.tmpl", scale: 1.5, document: "box_detail.jpg"}.show(loadBoxDetail),
 }.handle

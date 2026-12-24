@@ -3,7 +3,6 @@ package sign
 import (
 	"arknights_bot/config"
 	"arknights_bot/internal/testkit"
-	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/model"
 	"context"
 	"errors"
@@ -58,8 +57,9 @@ func setup(t *testing.T, data *fakeData, results map[string]string) (*testkit.Te
 	config.Arknights.Command("sign", SignHandle)
 	config.Arknights.Callback("sign", SignPlayer)
 
-	signGamePlayer = func(uid string, account skland.Account, _ string) (string, bool, error) {
-		if account.Hypergryph.Token != "hg" || account.Skland.Cred != "cred" {
+	old := signGamePlayer
+	signGamePlayer = func(account model.UserAccount, uid string) (string, bool, error) {
+		if account.HypergryphToken != "hg" || account.SklandCred != "cred" || account.ServerName != "国服" {
 			t.Errorf("签到用的账号不对: %+v", account)
 		}
 		switch results[uid] {
@@ -70,7 +70,7 @@ func setup(t *testing.T, data *fakeData, results map[string]string) (*testkit.Te
 		}
 		return "", false, errors.New("token已失效")
 	}
-	t.Cleanup(func() { signGamePlayer = skland.SignGamePlayer })
+	t.Cleanup(func() { signGamePlayer = old })
 	return tg, db
 }
 
@@ -215,7 +215,7 @@ func TestAutoSignStops(t *testing.T) {
 	setup(t, &fakeData{players: twoPlayers()}, map[string]string{"100": "ok", "200": "ok"})
 	ctx, cancel := context.WithCancel(context.Background())
 	signed := 0
-	signOnce := func(string, skland.Account, string) (string, bool, error) {
+	signOnce := func(model.UserAccount, string) (string, bool, error) {
 		signed++
 		cancel()
 		return "", false, nil

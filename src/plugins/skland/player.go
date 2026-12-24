@@ -1,75 +1,67 @@
 package skland
 
-import (
-	"encoding/json"
-	"github.com/starudream/go-lib/core/v2/gh"
-	"github.com/tidwall/gjson"
-	"log"
-)
-
-// GetPlayerInfo 获取玩家信息
-func GetPlayerInfo(uid string, account Account, serverName string) (*PlayerData, Account, error) {
-	var playerData *PlayerData
-	account, err := RefreshToken(account, serverName)
-	if err != nil {
-		log.Println(err.Error())
-		return playerData, account, err
-	}
-	res, err := getPlayerDataStr(uid, account.Skland, "/api/v1/game/player/info", serverName == serverGlobal)
-	if err != nil {
-		return playerData, account, err
-	}
-	err = json.Unmarshal([]byte(gjson.Get(res, "data").String()), &playerData)
-	return playerData, account, err
+// bindings 请求这个账号绑定的全部游戏角色
+func (c *Client) bindings() ([]*PlayersByApp, error) {
+	var data ListPlayerData
+	err := c.sklandRequest(request{method: "GET", url: "/api/v1/game/player/binding"}, true, &data)
+	return data.List, err
 }
 
-// GetPlayerStatistic 获取玩家概况
-func GetPlayerStatistic(uid string, account Account, serverName string) (*PlayerStatistic, Account, error) {
-	var playerStatistic *PlayerStatistic
-	account, err := RefreshToken(account, serverName)
+// Players 返回这个账号绑定的明日方舟角色。
+// 只在刚登录（Login）拿到凭据后使用，所以不再检查凭据是否过期。
+func (c *Client) Players() ([]*Player, error) {
+	apps, err := c.bindings()
 	if err != nil {
-		log.Println(err.Error())
-		return playerStatistic, account, err
+		return nil, err
 	}
-	req := SKR().SetQueryParams(gh.MS{"uid": uid})
-	playerStatistic, err = skRequest[*PlayerStatistic](req, "GET", "/api/v1/game/player/statistic", serverName == serverGlobal, account.Skland)
-	return playerStatistic, account, err
+	for _, app := range apps {
+		if app.AppCode == "arknights" {
+			return app.BindingList, nil
+		}
+	}
+	return nil, nil
 }
 
-// GetPlayerCards 获取玩家名片
-func GetPlayerCards(account Account, serverName string) (*PlayerCards, error) {
-	var playerCards *PlayerCards
-	account, err := RefreshToken(account, serverName)
-	if err != nil {
-		log.Println(err.Error())
-		return playerCards, err
+// playerData 请求一个带 uid 参数的角色数据接口
+func (c *Client) playerData(path, uid string, out any) error {
+	if err := c.ensureLogin(); err != nil {
+		return err
 	}
-	res, err := skRequestData(SKR(), "GET", "/api/v1/game/cards", serverName == serverGlobal, account.Skland)
-	if err != nil {
-		return playerCards, err
-	}
-	err = json.Unmarshal([]byte(gjson.Get(res, "data").String()), &playerCards)
-	return playerCards, err
+	return c.sklandRequest(request{method: "GET", url: path, query: map[string]string{"uid": uid}}, true, out)
 }
 
-// GetPlayerCultivate 获取玩家养成数据
-func GetPlayerCultivate(uid string, account Account, serverName string) (*PlayerCultivate, error) {
-	var playerCultivate *PlayerCultivate
-	account, err := RefreshToken(account, serverName)
-	if err != nil {
-		log.Println(err.Error())
-		return playerCultivate, err
-	}
-	res, err := getPlayerDataStr(uid, account.Skland, "/api/v1/game/cultivate/player", serverName == serverGlobal)
-	if err != nil {
-		return playerCultivate, err
-	}
-	err = json.Unmarshal([]byte(gjson.Get(res, "data").String()), &playerCultivate)
-	return playerCultivate, err
+// PlayerInfo 获取角色信息（干员、基建、理智等）
+func (c *Client) PlayerInfo(uid string) (*PlayerData, error) {
+	data := &PlayerData{}
+	return data, c.playerData("/api/v1/game/player/info", uid, data)
 }
 
-// getPlayerDataStr 获取森空岛玩家数据接口的原始响应
-func getPlayerDataStr(uid string, skland AccountSkland, path string, isGlobal bool) (string, error) {
-	req := SKR().SetQueryParams(gh.MS{"uid": uid})
-	return skRequestData(req, "GET", path, isGlobal, skland)
+// Statistic 获取角色概况。仅国服。
+func (c *Client) Statistic(uid string) (*PlayerStatistic, error) {
+	if err := c.cnOnly(ReasonGlobalNotAdapted); err != nil {
+		return nil, err
+	}
+	data := &PlayerStatistic{}
+	return data, c.playerData("/api/v1/game/player/statistic", uid, data)
+}
+
+// Cultivate 获取养成数据（技能、模组、仓库）。仅国服。
+func (c *Client) Cultivate(uid string) (*PlayerCultivate, error) {
+	if err := c.cnOnly(ReasonGlobalNotAdapted); err != nil {
+		return nil, err
+	}
+	data := &PlayerCultivate{}
+	return data, c.playerData("/api/v1/game/cultivate/player", uid, data)
+}
+
+// Cards 获取名片。仅国服。
+func (c *Client) Cards() (*PlayerCards, error) {
+	if err := c.cnOnly(ReasonGlobalNotAdapted); err != nil {
+		return nil, err
+	}
+	if err := c.ensureLogin(); err != nil {
+		return nil, err
+	}
+	data := &PlayerCards{}
+	return data, c.sklandRequest(request{method: "GET", url: "/api/v1/game/cards"}, true, data)
 }

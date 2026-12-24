@@ -16,7 +16,7 @@ import (
 
 // DepotHandle 我的仓库
 var DepotHandle = command{
-	cnOnly: true,
+	cnOnly: globalNotAdapted,
 	run:    page{template: "Depot.tmpl", scale: 1.5, document: "depot.jpg"}.show(loadDepot),
 }.handle
 
@@ -38,7 +38,7 @@ func loadDepot(q *query) (any, error) {
 		log.Println("获取道具数据失败:", err)
 		return nil, errors.New("道具数据加载失败，请稍后重试。")
 	}
-	cultivate, err := q.loadCultivate(q.sklandAccount())
+	cultivate, err := q.Skland.Cultivate(q.UID)
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@ package apremind
 import (
 	"arknights_bot/internal/testkit"
 	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/model"
 	"errors"
 	"strings"
 	"testing"
@@ -26,16 +27,17 @@ func TestRemindEveryPlayerOnce(t *testing.T) {
 		return []testkit.Row{{"uid": "1", "player_name": "甲"}, {"uid": "2", "player_name": "乙"}, {"uid": "3", "player_name": "丙"}}, nil
 	})
 	ap := map[string]int{"1": 50, "2": 90}
-	getPlayerInfo = func(uid string, a skland.Account, _ string) (*skland.PlayerData, skland.Account, error) {
+	old := getPlayerInfo
+	getPlayerInfo = func(_ model.UserAccount, uid string) (*skland.PlayerData, error) {
 		current, ok := ap[uid]
 		if !ok {
-			return nil, a, errors.New("token失效")
+			return nil, errors.New("token失效")
 		}
 		pd := &skland.PlayerData{}
 		pd.Status.Ap.Current, pd.Status.Ap.Max, pd.Status.Ap.LastApAddTime = current, 100, int(time.Now().Unix())
-		return pd, a, nil
+		return pd, nil
 	}
-	t.Cleanup(func() { getPlayerInfo = skland.GetPlayerInfo })
+	t.Cleanup(func() { getPlayerInfo = old })
 	s := &apScheduler{stop: make(chan struct{})}
 	check := func(want string) time.Duration {
 		t.Helper()

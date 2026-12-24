@@ -10,13 +10,13 @@ import (
 
 // MissingHandle 未获取干员
 var MissingHandle = command{
-	cnOnly: true,
+	cnOnly: cnOperatorList,
 	check:  checkRarityList,
 	run:    page{template: "Missing.tmpl", scale: 1.5, document: "missing.jpg"}.show(loadMissing),
 }.handle
 
 func loadMissing(q *query) (any, error) {
-	data, _, err := q.loadPlayer()
+	data, err := q.loadPlayer()
 	if err != nil {
 		return nil, err
 	}

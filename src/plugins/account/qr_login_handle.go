@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	qrServerName   = "国服"              // 扫码登录只做国服
 	qrPollInterval = 2 * time.Second   // 轮询间隔
 	qrPollTimeout  = 120 * time.Second // 二维码有效期（服务端约 2 分钟）
 
@@ -90,16 +89,16 @@ func pollScanLogin(chatId, userId int64, userName, mode, scanId string) {
 				config.Arknights.SendText(chatId, "登录凭证获取失败："+err.Error())
 				return
 			}
-			account, err := skland.Login(token, qrServerName)
+			cred, err := skland.Login(token, skland.CN)
 			if err != nil {
 				config.Arknights.SendText(chatId, "登录失败！请重新扫码。")
 				return
 			}
 			if mode == qrModeReset {
-				if err := finishReset(chatId, userId, token, account); err != nil {
+				if err := finishReset(chatId, userId, cred); err != nil {
 					log.Println("扫码重设失败:", err)
 				}
-			} else if err := finishBind(chatId, userId, userName, qrServerName, token, account); err != nil {
+			} else if err := finishBind(chatId, userId, userName, cred); err != nil {
 				log.Println("扫码绑定失败:", err)
 			}
 			return

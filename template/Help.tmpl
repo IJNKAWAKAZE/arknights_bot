@@ -56,6 +56,18 @@
             color: white;
             font-weight: 600;
         }
+        /* 只支持国服的指令用虚线框 */
+        .cmd.cn {
+            border-style: dashed;
+        }
+        .cnSample {
+            width: 14px;
+            height: 10px;
+            border: dashed 1px;
+            border-radius: 3px;
+            margin-left: 15px;
+            margin-right: 4px;
+        }
         .cmd p {
             margin-bottom: 0;
             margin-top: 3px;
@@ -86,6 +98,8 @@
                 <path fill-rule="evenodd" d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-7a7 7 0 0 0-5.468 11.37C3.242 11.226 4.805 10 8 10s4.757 1.225 5.468 2.37A7 7 0 0 0 8 1z"/>
             </svg>
             <span>为需要绑定角色的指令</span>
+            <span class="cnSample"></span>
+            <span>虚线框为仅支持国服的指令</span>
         </p>
     </div>
     <div class="bg">
@@ -112,7 +126,7 @@
             <span class="cmdType">普通指令</span>
         </div>
         {{range .PublicCmds}}
-        <div class="cmd">
+        <div class="cmd{{if .CNOnly}} cn{{end}}">
             <p>
                 {{.Cmd}} {{.Param}}
                 {{if .IsBind}}

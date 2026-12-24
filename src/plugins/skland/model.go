@@ -1,37 +1,5 @@
 package skland
 
-// Account 账号信息
-type Account struct {
-	UserId     string            `json:"userId"`
-	Hypergryph AccountHypergryph `json:"hypergryph"`
-	Skland     AccountSkland     `json:"skland"`
-}
-
-type AccountHypergryph struct {
-	Token string `json:"token"`
-	Code  string `json:"code"`
-}
-
-type AccountSkland struct {
-	Cred  string `json:"cred"`
-	Token string `json:"token"`
-}
-
-type GrantAppData struct {
-	Uid  string `json:"uid"`
-	Code string `json:"code"`
-}
-
-type GenCredByCodeData struct {
-	UserId string `json:"userId"`
-	Cred   string `json:"cred"`
-	Token  string `json:"token"`
-}
-
-type AuthRefreshData struct {
-	Token string `json:"token"`
-}
-
 type ListPlayerData struct {
 	List []*PlayersByApp `json:"list"`
 }
@@ -51,10 +19,6 @@ type Player struct {
 	IsOfficial      bool   `json:"isOfficial"`
 	IsDefault       bool   `json:"isDefault"`
 	IsDelete        bool   `json:"isDelete"`
-}
-
-type User struct {
-	HgId string `json:"hgId"`
 }
 
 // PlayerStatistic 玩家概况
@@ -183,12 +147,6 @@ type PlayerCultivate struct {
 		ID    string `json:"id"`
 		Count string `json:"count"`
 	} `json:"items"`
-}
-
-// PoolInfo 卡池信息
-type PoolInfo struct {
-	PoolName string `json:"poolName"`
-	PoolId   string `json:"poolId"`
 }
 
 // Char 抽卡记录

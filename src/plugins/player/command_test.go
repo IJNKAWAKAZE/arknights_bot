@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,7 +30,8 @@ const owner, stranger = int64(7), int64(8)
 // fakeDB 只认识绑定相关的几条查询：用户 7 绑定了 uids 里的角色
 type fakeDB struct {
 	uids   []string
-	server string
+	server string   // 角色所属账号的服务器
+	global []string // 这些角色属于国际服账号，不受 server 影响
 	fail   bool
 }
 
@@ -51,7 +53,11 @@ func (d *fakeDB) QueryContext(_ context.Context, query string, args []driver.Nam
 			r.rows = append(r.rows, []driver.Value{owner, uid, "角色" + uid, "官服"})
 		}
 	} else if len(d.uids) > 0 {
-		r.rows = append(r.rows, []driver.Value{owner, "", "", d.server})
+		server := d.server
+		if len(args) > 1 && slices.Contains(d.global, args[1].Value.(string)) {
+			server = "国际服"
+		}
+		r.rows = append(r.rows, []driver.Value{owner, "", "", server})
 	}
 	return r, nil
 }
@@ -218,14 +224,36 @@ func TestCommandTips(t *testing.T) {
 	}{
 		{"参数错误", "/test bad", "参数错误", &fakeDB{uids: []string{"1"}}},
 		{"未绑定", "/test", "未查询到绑定账号", &fakeDB{}},
-		{"国际服", "/test", "国际服暂不可用", &fakeDB{uids: []string{"1"}, server: "国际服"}},
+		{"国际服", "/test", "国际服暂不支持此功能（原因）", &fakeDB{uids: []string{"1"}, server: "国际服"}},
 		{"数据库故障", "/test", "数据库操作失败", &fakeDB{fail: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t, tc.db, command{cnOnly: true, check: check})
+			h := newHarness(t, tc.db, command{cnOnly: "原因", check: check})
 			contains(t, h.feed(message(tc.text)), tc.want)
 			h.wantRuns()
 		})
+	}
+}
+
+// 只支持国服的命令不让用户选国际服的角色；只剩一个国服角色时直接执行
+func TestCNOnlySkipsGlobalPlayers(t *testing.T) {
+	db := &fakeDB{uids: []string{"100", "200", "300"}, server: "国服", global: []string{"200"}}
+	h := newHarness(t, db, command{cnOnly: "原因"})
+	sent := h.feed(message("/test"))
+	if !strings.Contains(sent, "角色100") || !strings.Contains(sent, "角色300") || strings.Contains(sent, "角色200") {
+		t.Errorf("可选的角色不对:\n%s", sent)
+	}
+
+	db.global = []string{"200", "300"}
+	h = newHarness(t, db, command{cnOnly: "原因"})
+	h.feed(message("/test"))
+	h.wantRuns("100:")
+
+	// 国服和国际服都能用的命令照常列出全部角色
+	h = newHarness(t, db, command{})
+	sent = h.feed(message("/test"))
+	if !strings.Contains(sent, "角色200") {
+		t.Errorf("应当列出国际服角色:\n%s", sent)
 	}
 }
 

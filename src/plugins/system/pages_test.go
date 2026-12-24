@@ -26,7 +26,7 @@ func renderPage(t *testing.T, name string, data any, want ...string) {
 }
 
 func TestHelpAndHeadhuntPages(t *testing.T) {
-	renderPage(t, "Help.tmpl", helpPage(), "/bind", "/state", "/welcome")
+	renderPage(t, "Help.tmpl", helpPage(), "/bind", "/state", "/welcome", `class="cmd cn"`)
 	renderPage(t, "Headhunt.tmpl", []model.Operator{{Name: "甲", Rarity: 5, Profession: "CASTER"}}, "back_5.png")
 }
 

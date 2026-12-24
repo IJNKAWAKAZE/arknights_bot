@@ -4,6 +4,7 @@ import (
 	"arknights_bot/config"
 	"arknights_bot/internal/testkit"
 	"arknights_bot/plugins/skland"
+	"arknights_bot/utils/model"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -20,12 +21,12 @@ func TestRetryTokenAfterFailure(t *testing.T) {
 	})
 	config.Arknights.Wait(WaitResetToken, ResetToken)
 	var servers []string
-	login = func(token, server string) (skland.Account, error) {
-		servers = append(servers, token+"@"+server)
+	login = func(token string, server skland.Server) (skland.Credentials, error) {
+		servers = append(servers, token+"@"+string(server))
 		if token != "good" {
-			return skland.Account{}, errors.New("bad token")
+			return skland.Credentials{}, errors.New("bad token")
 		}
-		return skland.Account{UserId: "sk"}, nil
+		return skland.Credentials{Server: server, UserID: "sk", HypergryphToken: token}, nil
 	}
 	t.Cleanup(func() { login = skland.Login })
 
@@ -141,5 +142,15 @@ func TestTokenGuide(t *testing.T) {
 	testkit.Feed(t, testkit.Click(user, user, "chooseServer,国服,setToken"))
 	if texts := tg.Calls("sendMessage"); len(texts) != 1 || !strings.Contains(texts[0].Form.Get("text"), "如何获取 Token") {
 		t.Errorf("富消息被拒绝时应当发原来的说明: %v", tg.Calls(""))
+	}
+}
+
+func TestCredentials(t *testing.T) {
+	got := credentials(model.UserAccount{
+		ServerName: "国际服", SklandId: "sk", HypergryphToken: "hg", SklandCred: "cred", SklandToken: "token",
+	})
+	want := skland.Credentials{Server: skland.Global, UserID: "sk", HypergryphToken: "hg", Cred: "cred", Token: "token"}
+	if got != want {
+		t.Errorf("凭据: %+v", got)
 	}
 }

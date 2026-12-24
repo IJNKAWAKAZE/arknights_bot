@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"arknights_bot/config"
+	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/cache"
 	"arknights_bot/utils/repo"
@@ -235,7 +236,9 @@ const (
 )
 
 // getPlayerInfo 查询角色信息，测试时替换
-var getPlayerInfo = skland.GetPlayerInfo
+var getPlayerInfo = func(userAccount model.UserAccount, uid string) (*skland.PlayerData, error) {
+	return account.Client(userAccount).PlayerInfo(uid)
+}
 
 // checkUser 检查用户的所有角色，返回多久后再检查。用户已关闭提醒时 ok 为 false。
 // 设置、角色和凭据每次都从数据库读取，重设 token、解绑后下一次检查就会生效。
@@ -290,11 +293,7 @@ func checkPlayer(userNumber int64, player model.UserPlayer, threshold int) (time
 	if !found {
 		return 0, errors.New("没有对应的账号")
 	}
-	var ska skland.Account
-	ska.Hypergryph.Token = ua.HypergryphToken
-	ska.Skland.Token = ua.SklandToken
-	ska.Skland.Cred = ua.SklandCred
-	pd, _, err := getPlayerInfo(player.Uid, ska, ua.ServerName)
+	pd, err := getPlayerInfo(ua, player.Uid)
 	if err != nil {
 		return 0, err
 	}

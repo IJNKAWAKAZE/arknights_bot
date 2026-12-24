@@ -13,7 +13,7 @@ var BaseHandle = command{
 }.handle
 
 func loadBase(q *query) (any, error) {
-	data, _, err := q.loadPlayer()
+	data, err := q.loadPlayer()
 	if err != nil {
 		return nil, err
 	}

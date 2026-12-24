@@ -2,7 +2,6 @@ package sign
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/plugins/skland"
 	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"context"
@@ -75,7 +74,7 @@ func waitSignDelay(ctx context.Context, delay time.Duration) error {
 // signUser 给一个用户的全部角色签到，然后把需要通知的结果合成一条消息发给用户。
 // 通知模式：0 全部通知，1 只通知失败，2 只通知成功。
 func signUser(ctx context.Context, user model.UserSign,
-	signPlayer func(string, skland.Account, string) (string, bool, error),
+	signPlayer func(model.UserAccount, string) (string, bool, error),
 	notify func(int64, string)) error {
 	players, err := repo.GetPlayersByUserId(user.UserNumber)
 	if err != nil {
@@ -100,11 +99,7 @@ func signUser(ctx context.Context, user model.UserSign,
 		if !found {
 			continue
 		}
-		var ska skland.Account
-		ska.Hypergryph.Token = ua.HypergryphToken
-		ska.Skland.Token = ua.SklandToken
-		ska.Skland.Cred = ua.SklandCred
-		award, alreadySigned, err := signPlayer(player.Uid, ska, ua.ServerName)
+		award, alreadySigned, err := signPlayer(ua, player.Uid)
 		switch {
 		case err != nil:
 			log.Println(player.PlayerName, err)

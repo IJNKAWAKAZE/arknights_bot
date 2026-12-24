@@ -1,46 +1,37 @@
 package skland
 
 import (
+	"errors"
 	"fmt"
-	"github.com/starudream/go-lib/core/v2/gh"
-	"github.com/starudream/go-lib/resty/v2"
 	"strconv"
 	"strings"
 )
 
-// SignGamePlayer 森空岛签到
-func SignGamePlayer(uid string, account Account, serverName string) (award string, hasSigned bool, err error) {
-	account, err = RefreshToken(account, serverName)
-	if err != nil {
-		return
+// Sign 给角色做森空岛每日签到，返回奖励内容；今天已经签过时 alreadySigned 为 true
+func (c *Client) Sign(uid string) (award string, alreadySigned bool, err error) {
+	if err := c.ensureLogin(); err != nil {
+		return "", false, err
 	}
-	signGameData, err := signGame("1", uid, serverName == serverGlobal, account.Skland)
-	if err != nil {
-		e, ok1 := resty.AsRespErr(err)
-		if ok1 {
-			t, ok2 := e.Response.Error().(*SKBaseResp[interface{}])
-			if ok2 && t.Message == "请勿重复签到！" {
-				err = nil
-				hasSigned = true
-			}
-		} else {
-			err = fmt.Errorf("sign game error: %w", err)
-			return
-		}
-	} else {
-		award = signGameData.Awards.shortString()
+	headers := map[string]string{}
+	if c.cred.Server == Global {
+		headers["sk-language"] = "zh_Hans"
 	}
-	return
-}
+	var data SignGameData
+	err = c.sklandRequest(request{
+		method:  "POST",
+		url:     "/api/v1/game/attendance",
+		body:    map[string]any{"gameId": "1", "uid": uid},
+		headers: headers,
+	}, true, &data)
 
-// signGame 签到
-func signGame(gid, uid string, isGlobal bool, skland AccountSkland) (*SignGameData, error) {
-	req := SKR()
-	if isGlobal {
-		req.SetHeader("sk-language", "zh_Hans")
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.Message == "请勿重复签到！" {
+		return "", true, nil
 	}
-	req.SetBody(gh.M{"gameId": gid, "uid": uid})
-	return skRequest[*SignGameData](req, "POST", "/api/v1/game/attendance", isGlobal, skland)
+	if err != nil {
+		return "", false, fmt.Errorf("sign game error: %w", err)
+	}
+	return data.Awards.shortString(), false, nil
 }
 
 func (t SignGameAwards) shortString() string {
