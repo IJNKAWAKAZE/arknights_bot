@@ -43,11 +43,23 @@ func CallBackData(c *tgbotapi.Context) error {
 	if userId != clicker.ID {
 		return c.Alert("这不是你的验证！")
 	}
-	p, ok := verifySet.take(chatId, userId)
+	p, result, ok := verifySet.click(chatId, userId, choice)
 	if !ok {
 		return nil
 	}
-	if choice != p.Answer {
+	switch result {
+	case clickIgnored:
+		return c.Answer("")
+	case clickProgress, clickWrong:
+		tip := ""
+		if result == clickWrong {
+			tip = "点错了，请从第 1 位干员重新开始。"
+		}
+		c.Answer(tip)
+		buttons := memberButtons(p.Challenge, userId, joinMessageId)
+		return c.Edit(promptText(memberIntro(p.Name, userId), p.Challenge, p.TextOnly),
+			tgbotapi.WithMarkdownV2(), tgbotapi.WithKeyboard(tgbotapi.NewInlineKeyboardMarkup(buttons...)))
+	case clickFailed:
 		c.Alert("验证未通过，请一分钟后再试！")
 		auditJoin(chatId, userId, clicker.FullName(), "拒绝", "人工模式验证答错")
 		kick(chatId, userId)

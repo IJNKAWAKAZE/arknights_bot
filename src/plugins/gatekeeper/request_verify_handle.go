@@ -2,7 +2,6 @@ package gatekeeper
 
 import (
 	"arknights_bot/config"
-	"arknights_bot/utils/media"
 	"fmt"
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 	"log"
@@ -38,30 +37,31 @@ func VerifyRequestMember(update tgbotapi.Update) {
 		config.Arknights.DeclineChatJoinRequest(chatId, userId)
 		return
 	}
-	// 抽取验证信息
-	options, correct, ok := question()
+	// 出题
+	ch, ok := question()
 	if !ok {
 		log.Printf("入群验证：干员数据不足，拒绝用户 %d 加入群 %d", userId, chatId)
 		config.Arknights.DeclineChatJoinRequest(chatId, userId)
 		return
 	}
-	p := verifySet.add(pending{ChatID: chatId, UserID: userId, Name: name, Answer: correct.Name, Request: true})
+	p := verifySet.add(pending{ChatID: chatId, UserID: userId, Name: name, Challenge: ch, Request: true})
 
-	buttons := optionButtons(options, func(name string) string {
-		return fmt.Sprintf("request,%d,%d,%s", userId, chatId, name)
-	})
-	sendPhoto := tgbotapi.NewPhoto(userId, tgbotapi.FileBytes{Bytes: media.GetImg(correct.Skins[0].Url)})
-	sendPhoto.ReplyMarkup = tgbotapi.NewInlineKeyboardMarkup(buttons...)
-	sendPhoto.Caption = "请选择上图干员的正确名字"
-	photo, err := config.Arknights.Send(sendPhoto)
+	sent, textOnly, err := sendChallenge(userId, ch, "", requestButtons(ch, userId, chatId))
 	if err != nil {
-		log.Printf("发送验证图片失败，拒绝入群申请。用户：%d，群：%d，图片：%s，原因：%s", userId, chatId, correct.Skins[0].Url, err.Error())
+		log.Printf("发送验证题目失败，拒绝入群申请。用户：%d，群：%d，原因：%s", userId, chatId, err.Error())
 		config.Arknights.DeclineChatJoinRequest(chatId, userId)
 		verifySet.takeIf(chatId, userId, p.ID)
 		return
 	}
-	verifySet.setPhoto(p, photo.MessageID)
+	verifySet.setPhoto(p, sent, textOnly)
 	startTimer(p)
+}
+
+// requestButtons 是入群申请验证的按钮。题目发在私聊里，所以回调里要带上群的 ID
+func requestButtons(ch challenge, userId, chatId int64) [][]tgbotapi.InlineKeyboardButton {
+	return ch.buttons(func(choice string) string {
+		return fmt.Sprintf("request,%d,%d,%s", userId, chatId, choice)
+	})
 }
 
 // requestExpired 拒绝超时未作答的入群申请

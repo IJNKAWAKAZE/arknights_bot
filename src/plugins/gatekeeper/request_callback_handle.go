@@ -17,13 +17,26 @@ func RequestCallBackData(c *tgbotapi.Context) error {
 	chatId, _ := strconv.ParseInt(c.Arg(1), 10, 64)
 	applicant := c.CallbackQuery.From
 
-	p, ok := verifySet.take(chatId, userId)
+	p, result, ok := verifySet.click(chatId, userId, c.Arg(2))
 	if !ok {
 		return nil
 	}
+	switch result {
+	case clickIgnored:
+		return c.Answer("")
+	case clickProgress, clickWrong:
+		tip := ""
+		if result == clickWrong {
+			tip = "点错了，请从第 1 位干员重新开始。"
+		}
+		c.Answer(tip)
+		buttons := requestButtons(p.Challenge, userId, chatId)
+		return c.Edit(promptText("", p.Challenge, p.TextOnly),
+			tgbotapi.WithMarkdownV2(), tgbotapi.WithKeyboard(tgbotapi.NewInlineKeyboardMarkup(buttons...)))
+	}
 	defer c.Delete()
 
-	if c.Arg(2) != p.Answer {
+	if result == clickFailed {
 		c.Alert("验证未通过")
 		auditJoin(chatId, userId, applicant.FullName(), "拒绝", "入群申请验证答错")
 		c.Bot.DeclineChatJoinRequest(chatId, userId)

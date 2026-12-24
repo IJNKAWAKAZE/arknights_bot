@@ -14,8 +14,8 @@ import (
 )
 
 var (
-	verifyTimeout = time.Minute // 作答时间
-	retryAfter    = time.Minute // 验证未通过后多久可以重新加入
+	verifyTimeout = 3 * time.Minute // 作答时间
+	retryAfter    = time.Minute     // 验证未通过后多久可以重新加入
 )
 
 // kick 移出用户，一分钟后可以重新加入

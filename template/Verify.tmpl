@@ -1,0 +1,99 @@
+<html>
+<head>
+    <meta name="referrer" content="no-referrer" />
+    <title>入群验证</title>
+    <style>
+        body {
+            margin: 0;
+        }
+        /* 地图：4 列格子，一行一行排 */
+        #main {
+            position: absolute;
+            display: grid;
+            grid-template-columns: repeat(4, 150px);
+            gap: 10px;
+            padding: 20px;
+            background: #23262b;
+        }
+        .tile {
+            position: relative;
+            width: 150px;
+            height: 150px;
+            box-sizing: border-box;
+            border: 2px solid #4a4f57;
+            border-radius: 8px;
+            background: #33373e;
+            overflow: hidden;
+        }
+        .deployed {
+            border-color: #ff9c00;
+        }
+        .avatar {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        /* 部署顺序 */
+        .order {
+            position: absolute;
+            top: 6px;
+            left: 6px;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: #ff9c00;
+            color: #000;
+            font: bold 24px/34px sans-serif;
+            text-align: center;
+        }
+        /* 朝向：朝哪边，箭头就贴在哪条边上并指向外面 */
+        .arrow {
+            position: absolute;
+            width: 0;
+            height: 0;
+            filter: drop-shadow(0 0 3px #000) drop-shadow(0 0 3px #000);
+        }
+        .up, .down {
+            left: 50%;
+            margin-left: -22px;
+            border-left: 22px solid transparent;
+            border-right: 22px solid transparent;
+        }
+        .left, .right {
+            top: 50%;
+            margin-top: -22px;
+            border-top: 22px solid transparent;
+            border-bottom: 22px solid transparent;
+        }
+        .up {
+            top: 6px;
+            border-bottom: 34px solid #ff9c00;
+        }
+        .down {
+            bottom: 6px;
+            border-top: 34px solid #ff9c00;
+        }
+        .left {
+            left: 6px;
+            border-right: 34px solid #ff9c00;
+        }
+        .right {
+            right: 6px;
+            border-left: 34px solid #ff9c00;
+        }
+    </style>
+</head>
+<body>
+<div id="main">
+    {{range .}}
+    <div class="tile{{if .Order}} deployed{{end}}">
+        {{if .Order}}
+        <img class="avatar" src="{{.Avatar}}" onerror="this.src='/assets/common/amiya.png'"/>
+        <span class="order">{{.Order}}</span>
+        <span class="arrow {{.Facing}}"></span>
+        {{end}}
+    </div>
+    {{end}}
+</div>
+</body>
+</html>

@@ -16,14 +16,15 @@ const pendingKey = "gatekeeper:pending"
 
 // pending 是一次进行中的验证
 type pending struct {
-	ID             string `json:"id"` // 区分同一用户先后两次验证，旧的计时不会影响新的验证
-	ChatID         int64  `json:"chatId"`
-	UserID         int64  `json:"userId"`
-	Name           string `json:"name"`
-	Answer         string `json:"answer"`
-	Request        bool   `json:"request"`        // 入群申请验证（题目发在私聊）
-	JoinMessageID  int64  `json:"joinMessageId"`  // 群内的入群提醒
-	PhotoMessageID int64  `json:"photoMessageId"` // 验证题目
+	ID             string    `json:"id"` // 区分同一用户先后两次验证，旧的计时不会影响新的验证
+	ChatID         int64     `json:"chatId"`
+	UserID         int64     `json:"userId"`
+	Name           string    `json:"name"`
+	Challenge      challenge `json:"challenge"`
+	Request        bool      `json:"request"`        // 入群申请验证（题目发在私聊）
+	JoinMessageID  int64     `json:"joinMessageId"`  // 群内的入群提醒
+	PhotoMessageID int64     `json:"photoMessageId"` // 验证题目
+	TextOnly       bool      `json:"textOnly"`       // 题面图没发出来，题目是纯文字消息
 }
 
 // pendingSet 以内存为准，同时写一份到 Redis。Redis 出错只影响重启后的恢复。
@@ -49,13 +50,31 @@ func (s *pendingSet) add(p pending) pending {
 }
 
 // setPhoto 补上题目的消息 ID。验证已经结束时不做任何事。
-func (s *pendingSet) setPhoto(p pending, messageId int64) {
+func (s *pendingSet) setPhoto(p pending, messageId int64, textOnly bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if current, ok := s.set[verifyKey(p.ChatID, p.UserID)]; ok && current.ID == p.ID {
-		current.PhotoMessageID = messageId
+		current.PhotoMessageID, current.TextOnly = messageId, textOnly
 		s.save(current)
 	}
+}
+
+// click 记下一次作答，返回点击结果和最新的验证状态。
+// 通过或失败时验证随之结束，和 take 一样只有第一个调用者能拿到。
+func (s *pendingSet) click(chatId, userId int64, choice string) (pending, clickResult, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.set[verifyKey(chatId, userId)]
+	if !ok {
+		return pending{}, clickIgnored, false
+	}
+	result := p.Challenge.click(choice)
+	if result == clickPassed || result == clickFailed {
+		s.remove(p)
+	} else {
+		s.save(p)
+	}
+	return p, result, true
 }
 
 func (s *pendingSet) has(chatId, userId int64) bool {
@@ -130,7 +149,7 @@ func (s *pendingSet) load() ([]pending, error) {
 	return list, nil
 }
 
-// Restore 恢复重启前没有完成的验证，重新给一分钟作答时间。应在开始接收消息前调用。
+// Restore 恢复重启前没有完成的验证，重新计算作答时间。应在开始接收消息前调用。
 func Restore() {
 	list, err := verifySet.load()
 	if err != nil {
