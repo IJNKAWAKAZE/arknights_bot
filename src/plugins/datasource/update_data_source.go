@@ -79,16 +79,8 @@ func UpdateDataSourceRunner() error {
 		operator.Position = attrs[19].Val
 		operator.Tags = strings.ReplaceAll(attrs[20].Val, "支援机械", "机械")
 		operator.ObtainMethod = attrs[21].Val
-		// 头像
-		paintingName := fmt.Sprintf("头像_%s.png", operator.Name)
-		m := hashutil.Md5(paintingName)
-		path := "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-		operator.Avatar = path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
-		// 半身像
-		paintingName = fmt.Sprintf("半身像_%s_1.png", operator.Name)
-		m = hashutil.Md5(paintingName)
-		path = "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-		operator.ThumbURL = path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
+		operator.Avatar = wikiImage(fmt.Sprintf("头像_%s.png", operator.Name))
+		operator.ThumbURL = wikiImage(fmt.Sprintf("半身像_%s_1.png", operator.Name))
 		operators = append(operators, operator)
 	})
 
@@ -118,100 +110,7 @@ func UpdateDataSourceRunner() error {
 
 	for i, operator := range operators {
 		name := operator.Name
-		if name == "阿米娅" {
-			// 立绘
-			for e := 0; e < 2; e++ {
-				paintingName := fmt.Sprintf("立绘_%s_%d.png", name, e+1)
-				m := hashutil.Md5(paintingName)
-				path := "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-				painting := path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
-				var skin model.Skin
-				skin.Url = painting
-				operators[i].Skins = append(operators[i].Skins, skin)
-			}
-			// 精1立绘
-			paintingName := fmt.Sprintf("立绘_%s_1+.png", name)
-			m := hashutil.Md5(paintingName)
-			path := "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-			painting := path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
-			var skin model.Skin
-			skin.Url = painting
-			operators[i].Skins = append(operators[i].Skins, skin)
-			// 皮肤
-			for c, sk := range skinCount[name] {
-				paintingName := fmt.Sprintf("立绘_%s_skin%d.png", name, len(skinCount[name])-c)
-				m := hashutil.Md5(paintingName)
-				path := "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-				painting := path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
-				var skin model.Skin
-				skin.Name = sk
-				skin.Url = painting
-				operators[i].Skins = append(operators[i].Skins, skin)
-			}
-		} else if name == "阿米娅(近卫)" || name == "阿米娅(医疗)" {
-			// 立绘
-			paintingName := fmt.Sprintf("立绘_%s_2.png", name)
-			m := hashutil.Md5(paintingName)
-			path := "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-			painting := path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
-			var skin model.Skin
-			skin.Url = painting
-			operators[i].Skins = append(operators[i].Skins, skin)
-			// 皮肤
-			for c, sk := range skinCount[name] {
-				paintingName := fmt.Sprintf("立绘_%s_skin%d.png", name, len(skinCount[name])-c)
-				m := hashutil.Md5(paintingName)
-				path := "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-				painting := path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
-				var skin model.Skin
-				skin.Name = sk
-				skin.Url = painting
-				operators[i].Skins = append(operators[i].Skins, skin)
-			}
-		}
-		if operator.Rarity < 3 {
-			// 立绘
-			paintingName := fmt.Sprintf("立绘_%s_1.png", name)
-			m := hashutil.Md5(paintingName)
-			path := "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-			painting := path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
-			var skin model.Skin
-			skin.Url = painting
-			operators[i].Skins = append(operators[i].Skins, skin)
-			// 皮肤
-			for c, sk := range skinCount[name] {
-				paintingName := fmt.Sprintf("立绘_%s_skin%d.png", name, len(skinCount[name])-c)
-				m := hashutil.Md5(paintingName)
-				path := "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-				painting := path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
-				var skin model.Skin
-				skin.Name = sk
-				skin.Url = painting
-				operators[i].Skins = append(operators[i].Skins, skin)
-			}
-		} else if operator.Rarity >= 3 && !strings.Contains(operator.Name, "阿米娅") {
-			// 立绘
-			for e := 0; e < 2; e++ {
-				paintingName := fmt.Sprintf("立绘_%s_%d.png", name, e+1)
-				m := hashutil.Md5(paintingName)
-				path := "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-				painting := path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
-				var skin model.Skin
-				skin.Url = painting
-				operators[i].Skins = append(operators[i].Skins, skin)
-			}
-			// 皮肤
-			for c, sk := range skinCount[name] {
-				paintingName := fmt.Sprintf("立绘_%s_skin%d.png", name, len(skinCount[name])-c)
-				m := hashutil.Md5(paintingName)
-				path := "https://media.prts.wiki" + fmt.Sprintf("/%s/%s/", m[:1], m[:2])
-				painting := path + localassets.EscapePath(paintingName) + "?image_process=format,webp/quality,Q_90"
-				var skin model.Skin
-				skin.Name = sk
-				skin.Url = painting
-				operators[i].Skins = append(operators[i].Skins, skin)
-			}
-		}
+		operators[i].Skins = paintings(name, operator.Rarity, skinCount[name])
 		// 生日：新干员，以及生日还不是日期的干员（未公开、未录入、未知等）都重新查一次，
 		// 这样干员页后续补上生日时缓存也能跟着更新
 		_, ignoreBirthday := config.Get().IgnoreBirthday[name]
@@ -244,6 +143,38 @@ func UpdateDataSourceRunner() error {
 	}
 	search.SetDataNeedUpdate()
 	return nil
+}
+
+// wikiImage 返回 PRTS 图床上某个文件的地址。图床按文件名 MD5 的前两位分目录存放。
+func wikiImage(fileName string) string {
+	m := hashutil.Md5(fileName)
+	return fmt.Sprintf("https://media.prts.wiki/%s/%s/", m[:1], m[:2]) +
+		localassets.EscapePath(fileName) + "?image_process=format,webp/quality,Q_90"
+}
+
+// paintings 列出干员的全部立绘：先是各精英阶段的立绘，再是皮肤。
+// rarity 从 0 开始（0 是一星）；skinNames 是时装回廊里这个干员的皮肤名，按页面上的顺序。
+func paintings(name string, rarity int, skinNames []string) []model.Skin {
+	// 立绘文件名里的后缀：1 是初始立绘，2 是精二立绘
+	stages := []string{"1", "2"}
+	switch {
+	case name == "阿米娅":
+		stages = []string{"1", "2", "1+"} // 阿米娅多一张精一立绘
+	case strings.Contains(name, "阿米娅"):
+		stages = []string{"2"} // 升变后的阿米娅只有一张
+	case rarity < 3:
+		stages = []string{"1"} // 三星及以下不能精二
+	}
+	var skins []model.Skin
+	for _, stage := range stages {
+		skins = append(skins, model.Skin{Url: wikiImage(fmt.Sprintf("立绘_%s_%s.png", name, stage))})
+	}
+	// 时装回廊里新皮肤排在前面，文件编号则是越新越大
+	for i, skinName := range skinNames {
+		file := fmt.Sprintf("立绘_%s_skin%d.png", name, len(skinNames)-i)
+		skins = append(skins, model.Skin{Name: skinName, Url: wikiImage(file)})
+	}
+	return skins
 }
 
 // localAssetURLs 收集需要缓存到本地的素材地址：
