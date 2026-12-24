@@ -45,7 +45,7 @@ func RunAutoSign() error {
 		if err := waitSignDelay(bulkContext, time.Duration(rand.Intn(60))*time.Second); err != nil {
 			return err
 		}
-		if err := signUser(bulkContext, user, skland.SignGamePlayer, func(id int64, text string) {
+		if err := signUser(bulkContext, user, signGamePlayer, func(id int64, text string) {
 			if _, err := config.Arknights.SendText(id, text); err != nil {
 				log.Println("签到通知失败:", err)
 			}

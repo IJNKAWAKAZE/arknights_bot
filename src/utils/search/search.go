@@ -170,12 +170,10 @@ func fetchEnemiesData() ([]pair, suffixtree.GST, error) {
 	return newEnemyArray, emeryTree, nil
 }
 
-var isTesting = false
-
+// GetOperatorByName 按名字找一个干员：先找完全一致的，再按拼音找，最后找名字里包含这段文字的。
+// 找不到时返回的干员 Name 为空。
 func GetOperatorByName(name string) model.Operator {
-	if !isTesting {
-		ensureData()
-	}
+	ensureData()
 	dataMu.RLock()
 	defer dataMu.RUnlock()
 

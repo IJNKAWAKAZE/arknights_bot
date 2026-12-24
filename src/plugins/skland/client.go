@@ -9,10 +9,12 @@ import (
 )
 
 const (
-	// 服务器
 	serverCN     = "国服"
 	serverGlobal = "国际服"
+)
 
+// 各个接口的地址。声明成变量是为了测试时能指向本地的假服务器。
+var (
 	// 森空岛
 	sklandAddr = "https://zonai.skland.com"
 	skportAddr = "https://zonai.skport.com"

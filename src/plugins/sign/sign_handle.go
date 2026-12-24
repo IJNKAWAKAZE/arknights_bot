@@ -5,13 +5,15 @@ import (
 	"arknights_bot/plugins/account"
 	"arknights_bot/plugins/notice"
 	"arknights_bot/plugins/skland"
-	"arknights_bot/utils/model"
 	"arknights_bot/utils/repo"
 	"fmt"
 	"log"
 
 	tgbotapi "github.com/ijnkawakaze/telegram-bot-api"
 )
+
+// signGamePlayer 调森空岛签到，测试时会换成假的
+var signGamePlayer = skland.SignGamePlayer
 
 // notifyModes 是 /sign 的通知模式参数，序号即数据库里的 notify_mode
 var notifyModes = []struct{ param, text string }{
@@ -70,36 +72,26 @@ func signByUid(c *tgbotapi.Context, uid string) error {
 	if !found || !hasAccount {
 		return notice.Send(c, notice.Notice{Text: "未找到该角色，可能已经解绑。", NoReply: true, AutoClean: true})
 	}
-	return Sign(player, userAccount, c.ChatID())
-}
-
-func Sign(player model.UserPlayer, account model.UserAccount, chatId int64) error {
 	var skAccount skland.Account
-	playerName := player.PlayerName
-	skAccount.Hypergryph.Token = account.HypergryphToken
-	skAccount.Skland.Token = account.SklandToken
-	skAccount.Skland.Cred = account.SklandCred
+	skAccount.Hypergryph.Token = userAccount.HypergryphToken
+	skAccount.Skland.Token = userAccount.SklandToken
+	skAccount.Skland.Cred = userAccount.SklandCred
 
-	_, _ = config.Arknights.SendChatAction(chatId, "typing")
-
-	award, hasSigned, err := skland.SignGamePlayer(player.Uid, skAccount, account.ServerName)
+	stop := c.Typing()
+	defer stop()
+	award, hasSigned, err := signGamePlayer(player.Uid, skAccount, userAccount.ServerName)
 	if err != nil {
-		log.Println(playerName, err)
-		msg, err := config.Arknights.SendText(chatId, fmt.Sprintf("角色 %s 签到失败！\n失败原因:%s", playerName, err.Error()))
-		if err != nil {
-			return err
-		}
-		config.Arknights.DeleteLater(msg.Chat.ID, msg.MessageID, config.Get().MsgDelDelay)
-		return nil
+		log.Println(player.PlayerName, err)
+		_, err := c.Send(fmt.Sprintf("角色 %s 签到失败！\n失败原因:%s", player.PlayerName, err.Error()),
+			tgbotapi.DeleteAfter(config.Get().MsgDelDelay))
+		return err
 	}
-	// 今日已完成签到
 	if hasSigned {
-		config.Arknights.SendText(chatId, fmt.Sprintf("角色 %s 今天已经签到过了", playerName))
-		return nil
+		_, err = c.Send(fmt.Sprintf("角色 %s 今天已经签到过了", player.PlayerName))
+		return err
 	}
-	// 签到成功
-	config.Arknights.SendText(chatId, fmt.Sprintf("角色 %s 签到成功!\n今日奖励：%s", playerName, award))
-	return nil
+	_, err = c.Send(fmt.Sprintf("角色 %s 签到成功!\n今日奖励：%s", player.PlayerName, award))
+	return err
 }
 
 // enableAutoSign 开启自动签到
